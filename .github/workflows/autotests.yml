@@ -1,0 +1,86 @@
+name: Autotests
+
+on:
+  push:
+    branches: ['**']
+
+permissions:
+  contents: read
+
+jobs:
+  autotests:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select test suite
+        id: tests
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          base="$BEFORE"
+          # A new branch has no previous tip. Compare it to the default branch's common ancestor.
+          if [[ "$base" =~ ^0+$ ]]; then
+            base=$(git merge-base "refs/remotes/origin/$DEFAULT_BRANCH" HEAD) || base=
+          fi
+
+          suite=regression
+          changed_paths="$RUNNER_TEMP/changed-paths"
+          # Treat a move across frontend/ as a deletion and an addition.
+          if [[ -n "$base" ]] &&
+            git diff --no-renames --name-only -z "$base" HEAD -- > "$changed_paths" &&
+            [[ -s "$changed_paths" ]] &&
+            ! grep -zqv '^frontend/' "$changed_paths"; then
+            suite=frontend
+          fi
+
+          echo "Selected suite: $suite"
+          echo "suite=$suite" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install backend dependencies
+        if: steps.tests.outputs.suite == 'regression'
+        run: |
+          python -m pip install poetry==1.8.3
+          poetry install --no-root
+
+      - name: Run autotests
+        env:
+          TEST_SUITE: ${{ steps.tests.outputs.suite }}
+        run: |
+          if [[ "$TEST_SUITE" == 'frontend' ]]; then
+            python scripts/run_tests.py frontend
+          else
+            poetry run poe check regression
+          fi
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: autotest-reports-${{ github.run_attempt }}
+          path: test-reports/

@@ -89,7 +89,16 @@ it('loads the actual image, downloads a document by its name and can send that f
   expect(document.querySelector('img')).toBeNull()
   expect(await screen.findByText('Вложение недоступно')).toBeTruthy()
   const photoBlob = createObjectURL.mock.calls.find(([blob]) => blob.type === 'image/png')?.[0]
-  expect(new Uint8Array(await photoBlob!.arrayBuffer())).toEqual(Uint8Array.of(137, 80, 78, 71))
+  if (!photoBlob) throw new Error('Expected an object URL for the image')
+  const photoBytes = typeof photoBlob.arrayBuffer === 'function'
+    ? await photoBlob.arrayBuffer()
+    : await new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result as ArrayBuffer)
+      reader.onerror = () => reject(reader.error)
+      reader.readAsArrayBuffer(photoBlob)
+    })
+  expect(new Uint8Array(photoBytes)).toEqual(Uint8Array.of(137, 80, 78, 71))
 
   const picker = container.querySelector('input[type=file]')!
   expect(picker.hasAttribute('accept')).toBe(false)

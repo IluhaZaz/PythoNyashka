@@ -60,3 +60,12 @@ poetry run pytest --cov=src --cov-branch --cov-report=term-missing -rxX
 Сквозной прогон с реальным обменом между сервисами запускается отдельно командой `poetry run pytest tests/e2e -m e2e`. Утверждённые шаги и условия стенда описаны в [сценарии](E2E.md).
 
 Проверки безопасности можно запустить командой `poetry run pytest -m security`. В этот набор входят проверки JWT, изоляции refresh-сессий, доступа к профилям, чатам, матчам и уведомлениям, настройки TLS для SMTP и сетевая схема production Compose. Проверка Compose анализирует локальную конфигурацию без подстановки значений из файлов сервисов.
+
+## Статический анализ Python
+
+```powershell
+poetry run poe bandit
+poetry run poe radon
+```
+
+На каждом pull request GitHub Actions запускает проверки **Bandit** и **Radon** для `src/`. Отчёты видны в **Summary** запуска **Python analysis**. Bandit показывает находки всех уровней. Проверка падает при находках уровня `HIGH` или ошибках сканирования. Radon показывает среднюю сложность и блоки с оценкой от `C` до `F`.

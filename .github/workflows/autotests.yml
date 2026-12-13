@@ -3,7 +3,12 @@ name: Autotests
 on:
   push:
     branches: ['**']
-  pull_request:
+  workflow_call:
+    outputs:
+      totals:
+        value: ${{ jobs.autotests.outputs.totals }}
+      report:
+        value: ${{ jobs.autotests.outputs.report }}
 
 permissions:
   contents: read
@@ -32,7 +37,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" != "push" ]]; then
             echo "suite=regression" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -96,22 +101,3 @@ jobs:
         with:
           name: autotest-reports-${{ github.run_attempt }}
           path: test-reports/
-
-  results:
-    needs: autotests
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.autotests.outputs.totals != '' }}
-    name: ${{ github.event_name == 'pull_request' && needs.autotests.outputs.totals || 'PR results' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    steps:
-      - name: Publish regression results
-        env:
-          TOTALS: ${{ needs.autotests.outputs.totals }}
-          REPORT: ${{ needs.autotests.outputs.report }}
-          RESULT: ${{ needs.autotests.result }}
-        run: |
-          echo "### $TOTALS" >> "$GITHUB_STEP_SUMMARY"
-          if [[ -n "$REPORT" ]]; then
-            echo "[Download test reports]($REPORT)" >> "$GITHUB_STEP_SUMMARY"
-          fi
-          test "$RESULT" = success

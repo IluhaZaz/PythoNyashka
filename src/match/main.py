@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+
 from src.match.routes import router
 
 app = FastAPI(

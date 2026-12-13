@@ -284,7 +284,7 @@ class CreateProfile:
             age=req.age,
             bio=req.bio,
             gender=ProfileCreateGender(req.gender),
-            tags=req.tags,
+            tags=list(req.tags),
         )
         if req.avatar is not None:
             body.avatar_id = str(await self._upload_avatar(req.avatar))

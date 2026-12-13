@@ -26,7 +26,7 @@ router = APIRouter(prefix="/profiles", tags=["Profiles"])
 async def create_profile(
     req: ProfileCreate,
     usecase: CreateProfile = Depends(dependencies.create_profile_uc),
-):
+) -> JSONResponse:
     try:
         profile_id = await usecase.execute(req)
     except ProfileAlreadyExistsError:
@@ -62,11 +62,11 @@ async def delete_profile(
     return Response(status_code=204)
 
 
-@router.get("/{profile_id}")
+@router.get("/{profile_id}", response_model=ProfileGet)
 async def get_profile(
     profile_id: str,
     usecase: GetProfile = Depends(dependencies.get_profile_uc),
-) -> ProfileGet:
+) -> JSONResponse:
     try:
         profile = await usecase.execute(profile_id)
     except ProfileNotFoundError:

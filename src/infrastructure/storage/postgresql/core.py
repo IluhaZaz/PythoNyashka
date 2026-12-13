@@ -4,15 +4,14 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async
 from src.infrastructure.storage.postgresql.config import DBConfig
 
 
-def make_url(config: DBConfig):
-    return URL(
+def make_url(config: DBConfig) -> URL:
+    return URL.create(
         drivername="postgresql+asyncpg",
         username=config.user,
         password=config.password,
         host=config.host,
         port=int(config.port),
         database=config.name,
-        query={}
     )
 
 

@@ -32,7 +32,7 @@ exclude = [
 
 line-length = 100
 lint.dummy-variable-rgx = "^(_|[a-z_][a-z0-9_]{2,30})$"
-target-version = "py310"
+target-version = "py311"
 
 lint.select = [
     "FBT003", #boolean-positional-value-in-call
@@ -79,3 +79,7 @@ lint.ignore = [
     "PERF203",
     "SIM103"
 ]
+
+[lint.flake8-bugbear]
+# FastAPI uses these objects as metadata for route parameters and dependencies.
+extend-immutable-calls = ["fastapi.Body", "fastapi.Depends", "fastapi.File"]

@@ -1,10 +1,9 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import select, update
-from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.auth.infrastructure.storage.postgresql.models import User, Session
+from src.auth.infrastructure.storage.postgresql.models import Session, User
 
 
 class AuthRepository:

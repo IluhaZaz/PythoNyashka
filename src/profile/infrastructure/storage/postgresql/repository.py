@@ -1,5 +1,3 @@
-import uuid
-
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,7 +40,7 @@ class ProfileRepository:
 
     async def update(self, profile_id: str, update_data: ProfileUpdate) -> bool:
         data = update_data.model_dump(mode='json', exclude_unset=True)
-        
+
         if not data:
             return True
 
@@ -52,12 +50,12 @@ class ProfileRepository:
             .values(**data)
             .returning(Profile.id)
         )
-        
+
         result = await self.session.execute(query)
         updated_id = result.scalar_one_or_none()
-        
+
         if updated_id is None:
             return False
-            
+
         await self.session.commit()
         return True

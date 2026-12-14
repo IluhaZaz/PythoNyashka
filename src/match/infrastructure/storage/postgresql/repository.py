@@ -2,10 +2,16 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from src.match.domain.schemas import MatchGet, MatchHistoryItem, MatchSwipe, SwipeDecision, match_status
+from src.match.domain.schemas import (
+    MatchGet,
+    MatchHistoryItem,
+    MatchSwipe,
+    SwipeDecision,
+    match_status,
+)
+from src.match.domain.scoring import score_candidate
 from src.match.infrastructure.storage.postgresql.models import Match
 from src.profile.infrastructure.storage.postgresql.models import Profile
-
 
 SWIPE_BY_DECISION: dict[str, MatchSwipe] = {
     SwipeDecision.like.value: "like",
@@ -38,23 +44,48 @@ class MatchRepository:
         return self._to_response(match, other_decision=None)
 
     async def find_candidate(self, profile_id: str) -> str | None:
+        me = await self.session.get(Profile, profile_id)
+        if me is None:
+            return None
+
         seen = select(Match.target_profile_id).where(Match.initiator_profile_id == profile_id)
-        incoming_like = (
-            select(Match.id)
-            .where(
-                Match.initiator_profile_id == Profile.id,
-                Match.target_profile_id == profile_id,
-                Match.decision == SwipeDecision.like.value,
+        rows = (
+            await self.session.execute(
+                select(Profile.id, Profile.age, Profile.tags).where(
+                    Profile.id != profile_id,
+                    Profile.id.not_in(seen),
+                )
             )
-            .exists()
+        ).all()
+
+        incoming_likers = set(
+            (
+                await self.session.execute(
+                    select(Match.initiator_profile_id).where(
+                        Match.target_profile_id == profile_id,
+                        Match.decision == SwipeDecision.like.value,
+                    )
+                )
+            ).scalars()
         )
-        query = (
-            select(Profile.id)
-            .where(Profile.id != profile_id, Profile.id.not_in(seen))
-            .order_by(incoming_like.desc(), Profile.id)
-            .limit(1)
+
+        if not rows:
+            return None
+
+        best = min(
+            rows,
+            key=lambda row: (
+                -score_candidate(
+                    me_tags=me.tags,
+                    me_age=me.age,
+                    candidate_tags=row.tags,
+                    candidate_age=row.age,
+                    has_incoming_like=row.id in incoming_likers,
+                ),
+                row.id,
+            ),
         )
-        return await self.session.scalar(query)
+        return str(best.id)
 
     async def create_match(self, initiator_id: str, target_id: str) -> MatchGet:
         new_match = Match(
@@ -112,7 +143,7 @@ class MatchRepository:
         elif answer.decision == SwipeDecision.pending:
             answer.decision = decision.value
         else:
-            return answer.decision == decision
+            return bool(answer.decision == decision)
 
         return True
 

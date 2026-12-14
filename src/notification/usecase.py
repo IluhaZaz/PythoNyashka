@@ -1,7 +1,6 @@
 import asyncio
 import logging
 
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from tenacity import RetryCallState, before_sleep_log, retry, stop_after_attempt, wait_fixed
 
 from src.infrastructure.messaging.kafka.events import NotificationEvent

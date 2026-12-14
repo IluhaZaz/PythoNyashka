@@ -1,8 +1,8 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import String, ForeignKey, DateTime, func, Boolean
-from sqlalchemy.orm import mapped_column, Mapped
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, func
+from sqlalchemy.orm import Mapped, mapped_column
 
 from src.infrastructure.storage.postgresql.mixins import AuthMixin
 from src.infrastructure.storage.postgresql.models import Base

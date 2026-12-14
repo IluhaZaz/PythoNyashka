@@ -14,16 +14,16 @@ from src.bff.domain.schemas import (
     ChatsResponse,
     ErrorResponse,
     LoginRequest,
-    MatchGet,
     MatchesGetResponse,
+    MatchGet,
     MatchSwipe,
     MessageCreate,
     NotificationsGetResponse,
     ProfileCreate,
     ProfileCreatedResponse,
     ProfileGetResponse,
-    PublicProfileGetResponse,
     ProfileUpdate,
+    PublicProfileGetResponse,
     RefreshTokenRequest,
 )
 from src.bff.usecase import (

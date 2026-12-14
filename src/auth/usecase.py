@@ -17,7 +17,10 @@ from src.auth.domain.schemas import (
 )
 from src.auth.infrastructure.storage.postgresql.repository import AuthRepository
 from src.auth.security import DUMMY_PASSWORD_HASH, TokenService, password_hasher
-from src.infrastructure.messaging.kafka.publisher import NotificationPublisher
+from src.infrastructure.messaging.kafka.publisher import (
+    NotificationPublisher,
+    NotificationPublishError,
+)
 
 
 class Register:
@@ -244,6 +247,10 @@ class Refresh:
         )
 
 
+class PasswordResetUnavailableError(Exception):
+    pass
+
+
 class RequestPasswordReset:
     def __init__(
         self,
@@ -267,14 +274,18 @@ class RequestPasswordReset:
         )
         await self.repository.create_password_reset_code(user.id, code_hash, expires_at)
 
-        await self.notification_publisher.publish(
-            user.profile_id,
-            f"Код для сброса пароля: {code}. "
-            f"Действует {self.token_service.config.reset_code_ttl_minutes} минут.",
-            email=user.email,
-            subject="Сброс пароля PythoNyashka",
-            in_app=False,
-        )
+        try:
+            await self.notification_publisher.publish(
+                user.profile_id,
+                f"Код для сброса пароля: {code}. "
+                f"Действует {self.token_service.config.reset_code_ttl_minutes} минут.",
+                email=user.email,
+                subject="Сброс пароля PythoNyashka",
+                in_app=False,
+                expires_at=expires_at,
+            )
+        except NotificationPublishError as exc:
+            raise PasswordResetUnavailableError() from exc
 
 
 class InvalidResetCodeError(Exception):

@@ -7,8 +7,8 @@ import pytest
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer, TopicPartition
 from aiokafka.errors import CommitFailedError, KafkaError
 
-from src.auth.infrastructure.messaging.kafka.publisher import NotificationPublisher
 from src.infrastructure.messaging.kafka import consumer as kafka_consumer
+from src.infrastructure.messaging.kafka.publisher import NotificationPublishError, NotificationPublisher
 from src.notification.infrastructure.messaging.kafka.consumer import NotificationConsumer
 from tests.helpers import PROFILE_ID
 
@@ -115,9 +115,18 @@ async def test_consumer_drops_pending_on_rebalance_and_rewinds_only_owned_partit
 async def test_notification_publisher_handles_broker_error(caplog):
     producer = create_autospec(AIOKafkaProducer, instance=True)
     producer.send_and_wait.side_effect = KafkaError("test broker unavailable")
-    publisher = NotificationPublisher(producer)
+    publisher = NotificationPublisher(producer, source="auth")
 
     await publisher.publish(PROFILE_ID, "Local test notification")
 
     producer.send_and_wait.assert_awaited_once()
-    assert "Failed to publish Auth notification" in caplog.text
+    assert "Failed to publish auth notification" in caplog.text
+
+
+@pytest.mark.parametrize("error", [KafkaError("Test broker unavailable"), TimeoutError()])
+async def test_security_notification_publication_failure_is_reported(error):
+    producer = create_autospec(AIOKafkaProducer, instance=True)
+    producer.send_and_wait.side_effect = error
+    publisher = NotificationPublisher(producer, source="security")
+    with pytest.raises(NotificationPublishError):
+        await publisher.publish(PROFILE_ID, "Synthetic reset email", in_app=False)

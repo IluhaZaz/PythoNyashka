@@ -119,6 +119,16 @@ paths:
       responses:
         '204':
           description: Always OK to avoid email enumeration
+        '503':
+          description: Password reset delivery is unavailable. Try again later.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
 
   /auth/password/reset/confirm:
     post:

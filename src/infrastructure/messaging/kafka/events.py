@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
@@ -13,3 +14,4 @@ class NotificationEvent(BaseModel):
     email: EmailStr | None = None
     subject: str = "PythoNyashka"
     in_app: bool = True
+    expires_at: datetime | None = None

@@ -254,6 +254,7 @@ async def change_password(
     status_code=204,
     operation_id="forgotPassword",
     response_class=Response,
+    responses={503: {"model": ErrorResponse}},
     tags=["Auth"],
 )
 async def forgot_password(

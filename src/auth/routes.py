@@ -24,6 +24,7 @@ from src.auth.usecase import (
     InvalidSessionError,
     Login,
     Logout,
+    PasswordResetUnavailableError,
     Refresh,
     Register,
     RequestPasswordReset,
@@ -127,12 +128,22 @@ async def change_password(
     return Response(status_code=204)
 
 
-@router.post("/password/forgot", status_code=204)
+@router.post(
+    "/password/forgot",
+    status_code=204,
+    responses={503: {"description": "Password reset delivery is unavailable"}},
+)
 async def forgot_password(
     req: PasswordForgotRequest,
     usecase: RequestPasswordReset = Depends(dependencies.request_password_reset_uc),
 ) -> Response:
-    await usecase.execute(req)
+    try:
+        await usecase.execute(req)
+    except PasswordResetUnavailableError:
+        return JSONResponse(
+            status_code=503,
+            content={"error": "Не удалось отправить код. Попробуйте позже."},
+        )
     return Response(status_code=204)
 
 

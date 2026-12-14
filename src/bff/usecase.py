@@ -286,10 +286,19 @@ class ForgotPassword:
         self.client = client
 
     async def execute(self, req: PasswordForgotRequest) -> None:
-        response = await forgot_password.asyncio_detailed(
-            client=self.client,
-            body=ClientPasswordForgotRequest(email=str(req.email)),
-        )
+        try:
+            response = await forgot_password.asyncio_detailed(
+                client=self.client,
+                body=ClientPasswordForgotRequest(email=str(req.email)),
+            )
+        except httpx.RequestError as exc:
+            raise APIRequestError(
+                HTTPStatus.SERVICE_UNAVAILABLE, "Не удалось отправить код. Попробуйте позже.",
+            ) from exc
+        if response.status_code == HTTPStatus.SERVICE_UNAVAILABLE:
+            raise APIRequestError(
+                HTTPStatus.SERVICE_UNAVAILABLE, "Не удалось отправить код. Попробуйте позже.",
+            )
         if response.status_code != HTTPStatus.NO_CONTENT:
             raise RuntimeError(f"Unexpected Auth Service response: {response.status_code}")
 

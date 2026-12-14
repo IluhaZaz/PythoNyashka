@@ -1,6 +1,9 @@
 import json
+from pathlib import Path
 
+import httpx
 import pytest
+import yaml
 
 from tests.helpers import assert_no_content, assert_unauthorized, assert_validation_error
 
@@ -130,3 +133,61 @@ async def test_change_password_preserves_wrong_old_password_error(
 async def test_auth_validates_input_before_forwarding(client, path, body, field):
     response = await client.post(path, json=body)
     assert_validation_error(response, "body", field)
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/auth/password/forgot", {"email": LOGIN["email"]}),
+        ("/auth/password/reset/confirm", {
+            "email": LOGIN["email"], "code": "123456", "new_password": "reset-test-password",
+        }),
+    ],
+)
+async def test_password_reset_routes_are_public_and_forward_body(client, downstream, path, body):
+    downstream.expect("POST", "auth", path, 204)
+    assert_no_content(await client.post(path, json=body))
+    (request,) = downstream.requests
+    assert json.loads(request.content) == body
+    assert "authorization" not in request.headers
+
+
+async def test_password_reset_preserves_invalid_code_error(client, downstream):
+    error = {"error": "Invalid or expired reset code"}
+    downstream.expect("POST", "auth", "/auth/password/reset/confirm", 400, json=error)
+    response = await client.post("/auth/password/reset/confirm", json={
+        "email": LOGIN["email"], "code": "123456", "new_password": "reset-test-password",
+    })
+    assert response.status_code == 400
+    assert response.json() == error
+
+
+@pytest.mark.parametrize("failure", [503, httpx.ConnectError, httpx.ReadTimeout])
+async def test_password_reset_reports_delivery_or_auth_unavailable(client, downstream, failure):
+    downstream.expect("POST", "auth", "/auth/password/forgot", failure)
+    response = await client.post("/auth/password/forgot", json={"email": LOGIN["email"]})
+    assert response.status_code == 503
+    assert response.json()["error"]
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "field"),
+    [
+        ("/auth/password/forgot", {"email": "invalid"}, "email"),
+        ("/auth/password/reset/confirm", {
+            "email": LOGIN["email"], "code": 123456, "new_password": "reset-test-password",
+        }, "code"),
+    ],
+)
+async def test_password_reset_validates_input_before_forwarding(client, path, body, field):
+    response = await client.post(path, json=body)
+    assert_validation_error(response, "body", field)
+
+
+def test_password_reset_routes_are_documented_as_public():
+    contract = Path(__file__).resolve().parents[2] / "openapi/bff/contract.yaml"
+    spec = yaml.safe_load(contract.read_text(encoding="utf-8"))
+    for path in ("/auth/password/forgot", "/auth/password/reset/confirm"):
+        operation = spec["paths"][path]["post"]
+        assert operation["security"] == []
+        assert "204" in operation["responses"]

@@ -1,4 +1,4 @@
-name: linters
+name: Linters
 
 on:
   pull_request:
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: [ruff, mypy]
+        tool: [ruff, mypy, bandit, radon]
 
     steps:
       - name: Check out repository

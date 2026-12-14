@@ -1,5 +1,6 @@
 import logging
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse, Response
@@ -9,6 +10,7 @@ from src.profile.domain.schemas import ProfileCreate, ProfileGet, ProfileUpdate
 from src.profile.usecase import (
     CreateProfile,
     DeleteProfile,
+    GetAvatarUsage,
     GetProfile,
     ProfileAlreadyExistsError,
     ProfileNotFoundError,
@@ -24,7 +26,7 @@ router = APIRouter(prefix="/profiles", tags=["Profiles"])
 async def create_profile(
     req: ProfileCreate,
     usecase: CreateProfile = Depends(dependencies.create_profile_uc),
-):
+) -> JSONResponse:
     try:
         profile_id = await usecase.execute(req)
     except ProfileAlreadyExistsError:
@@ -60,11 +62,11 @@ async def delete_profile(
     return Response(status_code=204)
 
 
-@router.get("/{profile_id}")
+@router.get("/{profile_id}", response_model=ProfileGet)
 async def get_profile(
     profile_id: str,
     usecase: GetProfile = Depends(dependencies.get_profile_uc),
-) -> ProfileGet:
+) -> JSONResponse:
     try:
         profile = await usecase.execute(profile_id)
     except ProfileNotFoundError:
@@ -73,3 +75,17 @@ async def get_profile(
             content={"error": "Profile not found"},
         )
     return JSONResponse(status_code=200, content={"profile": profile.model_dump(mode='json')})
+
+
+@router.get(
+    "/avatars/{media_id}",
+    operation_id="getAvatarUsage",
+    status_code=204,
+    response_class=Response,
+    responses={404: {"description": "File is not a current profile avatar"}},
+)
+async def get_avatar_usage(
+    media_id: UUID,
+    usecase: Annotated[GetAvatarUsage, Depends(dependencies.get_avatar_usage_uc)],
+) -> Response:
+    return Response(status_code=204 if await usecase.execute(str(media_id)) else 404)

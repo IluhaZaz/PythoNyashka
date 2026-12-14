@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from typing import Any
 
 import jwt
 from pwdlib import PasswordHash
@@ -47,7 +48,7 @@ class TokenService:
             algorithm="HS256",
         )
 
-    def verify_access_token(self, token: str) -> dict:
+    def verify_access_token(self, token: str) -> dict[str, Any]:
         payload = jwt.decode(
             token,
             key=self.config.jwt_secret.get_secret_value(),

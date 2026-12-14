@@ -140,6 +140,7 @@ class AuthRepository:
         await self.session.commit()
         return True
 
+
     async def create_password_reset_code(
         self, user_id: str, code_hash: str, expires_at: datetime,
     ) -> None:

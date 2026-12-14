@@ -6,6 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from src.auth import dependencies
 from src.auth.domain.schemas import (
+    AuthTokens,
     ChangePasswordRequest,
     LoginRequest,
     PasswordForgotRequest,
@@ -38,11 +39,11 @@ bearer = HTTPBearer(
 )
 
 
-@router.post("/login")
+@router.post("/login", response_model=None)
 async def login(
     req: LoginRequest,
     usecase: Login = Depends(dependencies.login_uc),
-):
+) -> AuthTokens | JSONResponse:
     try:
         return await usecase.execute(req)
     except InvalidCredentialsError:
@@ -78,15 +79,15 @@ async def logout(
 async def register(
     usecase: Register = Depends(dependencies.register_uc),
     req: RegisterRequest = Body(media_type="application/json")
-):
+) -> JSONResponse:
     id_ = await usecase.execute(req)
     return JSONResponse(status_code=201, content={"user_id": id_})
 
-@router.post("/refresh")
+@router.post("/refresh", response_model=None)
 async def refresh_token(
     req: RefreshTokenRequest,
     usecase: Refresh = Depends(dependencies.refresh_uc),
-):
+) -> AuthTokens | JSONResponse:
     try:
         return await usecase.execute(req)
     except InvalidRefreshTokenError:

@@ -1,28 +1,41 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypeVar
-from uuid import UUID
+from typing import Any, TypeVar, BinaryIO, TextIO, TYPE_CHECKING, Generator
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..types import UNSET, Unset
+
+from uuid import UUID
+
+
+
+
+
+
 T = TypeVar("T", bound="RegisterRequest")
+
 
 
 @_attrs_define
 class RegisterRequest:
-    """
-    Attributes:
-        email (str):  Example: user@example.com.
-        password (str):  Example: Secret123!.
-        profile_id (UUID):
-    """
+    """ 
+        Attributes:
+            email (str):  Example: user@example.com.
+            password (str):  Example: Secret123!.
+            profile_id (UUID):
+     """
 
     email: str
     password: str
     profile_id: UUID
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
+
+
+
+
 
     def to_dict(self) -> dict[str, Any]:
         email = self.email
@@ -31,17 +44,18 @@ class RegisterRequest:
 
         profile_id = str(self.profile_id)
 
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
-        field_dict.update(
-            {
-                "email": email,
-                "password": password,
-                "profile_id": profile_id,
-            }
-        )
+        field_dict.update({
+            "email": email,
+            "password": password,
+            "profile_id": profile_id,
+        })
 
         return field_dict
+
+
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
@@ -52,11 +66,15 @@ class RegisterRequest:
 
         profile_id = UUID(d.pop("profile_id"))
 
+
+
+
         register_request = cls(
             email=email,
             password=password,
             profile_id=profile_id,
         )
+
 
         register_request.additional_properties = d
         return register_request

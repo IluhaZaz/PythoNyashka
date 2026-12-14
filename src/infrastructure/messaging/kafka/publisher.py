@@ -5,23 +5,33 @@ from uuid import UUID
 from aiokafka import AIOKafkaProducer
 from aiokafka.errors import KafkaError
 
-from src.infrastructure.messaging.kafka.events import NotificationEvent
+from src.infrastructure.messaging.kafka.events import NotificationEvent, NotificationSource
 
 logger = logging.getLogger(__name__)
 
 
 class NotificationPublisher:
-    def __init__(self, producer: AIOKafkaProducer) -> None:
+    def __init__(self, producer: AIOKafkaProducer, source: NotificationSource) -> None:
         self.producer = producer
+        self.source = source
 
     async def publish(
-        self, profile_id: str, text: str, *,
-        email: str | None = None, subject: str = "PythoNyashka",
+        self,
+        profile_id: str,
+        text: str,
+        *,
+        email: str | None = None,
+        subject: str = "PythoNyashka",
+        in_app: bool = True,
     ) -> None:
         try:
             event = NotificationEvent(
-                source="auth", profile_id=UUID(profile_id), text=text,
-                email=email, subject=subject,
+                source=self.source,
+                profile_id=UUID(profile_id),
+                text=text,
+                email=email,
+                subject=subject,
+                in_app=in_app,
             )
             await asyncio.wait_for(
                 self.producer.send_and_wait(
@@ -33,6 +43,7 @@ class NotificationPublisher:
             )
         except (KafkaError, TimeoutError, ValueError):
             logger.exception(
-                "Failed to publish Auth notification for profile %s; Auth changes remain committed",
+                "Failed to publish %s notification for profile %s; changes remain committed",
+                self.source,
                 profile_id,
             )

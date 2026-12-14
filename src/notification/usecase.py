@@ -1,7 +1,6 @@
 import asyncio
 import logging
 
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from tenacity import RetryCallState, before_sleep_log, retry, stop_after_attempt, wait_fixed
 
 from src.infrastructure.messaging.kafka.events import NotificationEvent
@@ -36,19 +35,23 @@ class CreateNotification:
     async def execute(self) -> None:
         while True:
             message = await self.consumer.run()
+            notification_id = None
+            is_sent = False
             try:
                 async with asyncio.timeout(self.consumer.processing_timeout_seconds):
                     event = NotificationEvent.model_validate(message)
 
-                    notification_id = await self.repository.create(
-                        profile_id=str(event.profile_id), text=event.text,
-                    )
-                is_sent = False
-                if event.email is not None:
-                    is_sent = await self._send_email(event.email, event.subject, event.text)
-                    await self.repository.set_sent_status(
-                        notification_id, is_sent,
-                    )
+                    if event.in_app:
+                        notification_id = await self.repository.create(
+                            profile_id=str(event.profile_id), text=event.text,
+                        )
+
+                    if event.email is not None:
+                        is_sent = await self._send_email(event.email, event.subject, event.text)
+                        if notification_id is not None:
+                            await self.repository.set_sent_status(
+                                notification_id, is_sent,
+                            )
             except Exception:
                 logger.exception(
                     "Failed to save notification or sent status; retrying without Kafka commit",

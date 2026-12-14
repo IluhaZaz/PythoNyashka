@@ -29,6 +29,7 @@ from src.bff.usecase import (
     ChangePassword,
     Chats,
     CreateProfile,
+    ForgotPassword,
     GetMedia,
     GetNotifications,
     GetProfile,
@@ -37,6 +38,7 @@ from src.bff.usecase import (
     Matches,
     ReadNotification,
     Refresh,
+    ResetPassword,
     UpdateProfile,
 )
 
@@ -67,6 +69,18 @@ def refresh_uc(
     client: Annotated[Client, Depends(get_auth_client)],
 ) -> Refresh:
     return Refresh(client=client)
+
+
+def forgot_password_uc(
+    client: Annotated[Client, Depends(get_auth_client)],
+) -> ForgotPassword:
+    return ForgotPassword(client=client)
+
+
+def reset_password_uc(
+    client: Annotated[Client, Depends(get_auth_client)],
+) -> ResetPassword:
+    return ResetPassword(client=client)
 
 
 async def get_authenticated_auth_client(

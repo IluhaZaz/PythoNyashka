@@ -31,6 +31,20 @@ class ChangePasswordRequest(BaseModel):
     new_password: str = Field(repr=False, json_schema_extra={"writeOnly": True})
 
 
+class PasswordForgotRequest(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+    email: EmailStr
+
+
+class PasswordResetConfirmRequest(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+    email: EmailStr
+    code: str
+    new_password: str = Field(repr=False, json_schema_extra={"writeOnly": True})
+
+
 class RefreshTokenRequest(BaseModel):
     model_config = ConfigDict(strict=True)
 

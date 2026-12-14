@@ -5,10 +5,28 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from src.auth import dependencies
-from src.auth.domain.schemas import RegisterRequest, LoginRequest, RefreshTokenRequest, \
-    ChangePasswordRequest
-from src.auth.usecase import Register, Login, InvalidCredentialsError, Logout, InvalidSessionError, \
-    InvalidOldPasswordError, ChangePassword, Refresh, InvalidRefreshTokenError
+from src.auth.domain.schemas import (
+    ChangePasswordRequest,
+    LoginRequest,
+    PasswordForgotRequest,
+    PasswordResetConfirmRequest,
+    RefreshTokenRequest,
+    RegisterRequest,
+)
+from src.auth.usecase import (
+    ChangePassword,
+    ConfirmPasswordReset,
+    InvalidCredentialsError,
+    InvalidOldPasswordError,
+    InvalidRefreshTokenError,
+    InvalidResetCodeError,
+    InvalidSessionError,
+    Login,
+    Logout,
+    Refresh,
+    Register,
+    RequestPasswordReset,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -105,4 +123,28 @@ async def change_password(
             content={"error": "Неверный текущий пароль"},
         )
 
+    return Response(status_code=204)
+
+
+@router.post("/password/forgot", status_code=204)
+async def forgot_password(
+    req: PasswordForgotRequest,
+    usecase: RequestPasswordReset = Depends(dependencies.request_password_reset_uc),
+) -> Response:
+    await usecase.execute(req)
+    return Response(status_code=204)
+
+
+@router.post("/password/reset/confirm", status_code=204)
+async def confirm_password_reset(
+    req: PasswordResetConfirmRequest,
+    usecase: ConfirmPasswordReset = Depends(dependencies.confirm_password_reset_uc),
+) -> Response:
+    try:
+        await usecase.execute(req)
+    except InvalidResetCodeError:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Неверный, истёкший или уже использованный код"},
+        )
     return Response(status_code=204)

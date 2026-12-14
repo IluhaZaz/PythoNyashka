@@ -5,6 +5,8 @@ import { Logo } from '@/components/layout/Background'
 import { Spinner } from '@/components/ui/Button'
 import { LoginPage } from '@/pages/auth/LoginPage'
 import { RegisterPage } from '@/pages/auth/RegisterPage'
+import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage'
+import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage'
 import { ChatsPage } from '@/pages/ChatsPage'
 import { MatchesPage } from '@/pages/MatchesPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -52,6 +54,8 @@ export function AppRoutes() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
         <Route element={<RequireAuth />}>
           <Route path="/" element={<Navigate to="/swipes" replace />} />

@@ -27,6 +27,12 @@ export const hybridApi: NyashkaApi = {
   changePassword(oldPassword, newPassword) {
     return liveApi.changePassword(oldPassword, newPassword)
   },
+  requestPasswordReset(email) {
+    return liveApi.requestPasswordReset(email)
+  },
+  confirmPasswordReset(email, code, newPassword) {
+    return liveApi.confirmPasswordReset(email, code, newPassword)
+  },
   getProfile() {
     return liveApi.getProfile()
   },

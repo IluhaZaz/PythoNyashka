@@ -3,10 +3,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from src.auth.infrastructure.messaging.kafka.publisher import NotificationPublisher
 from src.auth.routes import router
 from src.infrastructure.messaging.kafka.config import KafkaConfig
 from src.infrastructure.messaging.kafka.producer import create_producer
+from src.infrastructure.messaging.kafka.publisher import NotificationPublisher
 from src.infrastructure.storage.postgresql.core import DBSession
 
 
@@ -17,7 +17,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         bootstrap_servers=config.bootstrap_servers,
         request_timeout_ms=5000,
     )
-    app.state.notification_publisher = NotificationPublisher(producer)
+    app.state.notification_publisher = NotificationPublisher(producer, source="auth")
+    app.state.security_notification_publisher = NotificationPublisher(producer, source="security")
     try:
         await producer.start()
         yield

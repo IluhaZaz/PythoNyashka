@@ -14,6 +14,8 @@ class AuthConfig(BaseSettings):
     jwt_secret: SecretStr = Field(min_length=32)
     access_ttl_seconds: int = Field(default=900, gt=0)
     refresh_ttl_days: int = Field(default=30, gt=0)
+    reset_code_ttl_minutes: int = Field(default=30, gt=0)
+    reset_max_attempts: int = Field(default=5, gt=0)
 
     model_config = SettingsConfigDict(env_prefix="auth_")
 

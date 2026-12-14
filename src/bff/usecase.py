@@ -7,12 +7,26 @@ from uuid import UUID
 import httpx
 from fastapi import UploadFile
 
-from generated.clients.auth.api.auth import login, logout, refresh_token, register, reset_password
+from generated.clients.auth.api.auth import (
+    forgot_password,
+    login,
+    logout,
+    refresh_token,
+    register,
+    reset_password,
+    reset_password_confirm,
+)
 from generated.clients.auth.client import AuthenticatedClient, Client
 from generated.clients.auth.models.auth_tokens import AuthTokens as ClientAuthTokens
 from generated.clients.auth.models.login_request import LoginRequest as ClientLoginRequest
 from generated.clients.auth.models.login_response_401 import LoginResponse401
 from generated.clients.auth.models.logout_response_401 import LogoutResponse401
+from generated.clients.auth.models.password_forgot_request import (
+    PasswordForgotRequest as ClientPasswordForgotRequest,
+)
+from generated.clients.auth.models.password_reset_confirm_request import (
+    PasswordResetConfirmRequest as ClientPasswordResetConfirmRequest,
+)
 from generated.clients.auth.models.password_reset_request import PasswordResetRequest
 from generated.clients.auth.models.refresh_token_request import (
     RefreshTokenRequest as ClientRefreshTokenRequest,
@@ -90,6 +104,8 @@ from src.bff.domain.schemas import (
     MessageCreate,
     MessageGet,
     NotificationsGetResponse,
+    PasswordForgotRequest,
+    PasswordResetConfirmRequest,
     ProfileCreate,
     ProfileCreatedResponse,
     ProfileGetResponse,
@@ -256,6 +272,55 @@ class ChangePassword:
             error = ErrorResponse.model_validate(response.parsed.to_dict())
             raise InvalidCredentialsError(error.error)
 
+        raise RuntimeError(f"Unexpected Auth Service response: {response.status_code}")
+
+
+class InvalidResetCodeError(Exception):
+    def __init__(self, error: str) -> None:
+        self.error = error
+        super().__init__(error)
+
+
+class ForgotPassword:
+    def __init__(self, client: Client) -> None:
+        self.client = client
+
+    async def execute(self, req: PasswordForgotRequest) -> None:
+        try:
+            response = await forgot_password.asyncio_detailed(
+                client=self.client,
+                body=ClientPasswordForgotRequest(email=str(req.email)),
+            )
+        except httpx.RequestError as exc:
+            raise APIRequestError(
+                HTTPStatus.SERVICE_UNAVAILABLE, "Не удалось отправить код. Попробуйте позже.",
+            ) from exc
+        if response.status_code == HTTPStatus.SERVICE_UNAVAILABLE:
+            raise APIRequestError(
+                HTTPStatus.SERVICE_UNAVAILABLE, "Не удалось отправить код. Попробуйте позже.",
+            )
+        if response.status_code != HTTPStatus.NO_CONTENT:
+            raise RuntimeError(f"Unexpected Auth Service response: {response.status_code}")
+
+
+class ResetPassword:
+    def __init__(self, client: Client) -> None:
+        self.client = client
+
+    async def execute(self, req: PasswordResetConfirmRequest) -> None:
+        response = await reset_password_confirm.asyncio_detailed(
+            client=self.client,
+            body=ClientPasswordResetConfirmRequest(
+                email=str(req.email),
+                code=req.code,
+                new_password=req.new_password,
+            ),
+        )
+        if response.status_code == HTTPStatus.NO_CONTENT:
+            return
+        if response.status_code == HTTPStatus.BAD_REQUEST:
+            error = ErrorResponse.model_validate_json(response.content)
+            raise InvalidResetCodeError(error.error)
         raise RuntimeError(f"Unexpected Auth Service response: {response.status_code}")
 
 

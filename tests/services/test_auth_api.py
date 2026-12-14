@@ -1,21 +1,23 @@
 import hashlib
 import json
-from datetime import datetime, timezone
+import re
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, create_autospec
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import jwt
 import pytest
 from aiokafka import AIOKafkaProducer
+from aiokafka.errors import KafkaError
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from src.auth import dependencies
-from src.auth.infrastructure.messaging.kafka.publisher import NotificationPublisher
-from src.auth.infrastructure.storage.postgresql.models import Session, User
+from src.auth.infrastructure.storage.postgresql.models import PasswordResetCode, Session, User
 from src.auth.infrastructure.storage.postgresql.repository import AuthRepository
 from src.auth.main import app
 from src.auth.security import password_hasher
+from src.infrastructure.messaging.kafka.publisher import NotificationPublisher
 from tests.helpers import (
     OTHER_PROFILE_ID,
     PROFILE_ID,
@@ -39,7 +41,12 @@ def producer():
 @pytest.fixture
 async def client(service_client, monkeypatch, producer, jwt_secret):
     monkeypatch.setattr(
-        app.state, "notification_publisher", NotificationPublisher(producer), raising=False
+        app.state, "notification_publisher", NotificationPublisher(producer, source="auth"),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        app.state, "security_notification_publisher",
+        NotificationPublisher(producer, source="security"), raising=False,
     )
     async with service_client(app, dependencies) as http:
         yield http
@@ -326,3 +333,105 @@ async def test_protected_auth_routes_reject_missing_or_invalid_bearer(client, pa
 )
 async def test_auth_validates_request_bodies(client, path, body, field):
     assert_validation_error(await client.post(path, json=body), "body", field)
+
+
+async def request_reset_code(client, producer, email=CREDENTIALS["email"]):
+    assert_no_content(await client.post("/auth/password/forgot", json={"email": email}))
+    event = json.loads(producer.send_and_wait.await_args.kwargs["value"])
+    code = re.search(r"\b(\d{6})\b", event["text"]).group(1)
+    return code, event
+
+
+async def test_password_reset_changes_password_consumes_code_and_revokes_sessions(
+    client, tokens, producer, db_sessions,
+):
+    code, event = await request_reset_code(client, producer)
+    assert (event["source"], event["email"], event["in_app"]) == (
+        "security", CREDENTIALS["email"], False,
+    )
+    async with db_sessions() as session:
+        stored = (await session.scalars(select(PasswordResetCode))).one()
+        assert stored.code_hash == hashlib.sha256(code.encode()).hexdigest()
+        assert stored.code_hash != code
+        assert stored.expires_at == datetime.fromisoformat(event["expires_at"])
+
+    body = {"email": CREDENTIALS["email"], "code": code, "new_password": "reset-test-password"}
+    assert_no_content(await client.post("/auth/password/reset/confirm", json=body))
+    async with db_sessions() as session:
+        assert (await session.scalars(select(PasswordResetCode))).one().used
+        sessions = (await session.scalars(select(Session))).all()
+        assert sessions and all(item.is_revoked for item in sessions)
+    assert (await client.post("/auth/login", json=CREDENTIALS)).status_code == 401
+    assert (await client.post("/auth/login", json={
+        "email": CREDENTIALS["email"], "password": body["new_password"],
+    })).status_code == 200
+    assert (await client.post("/auth/refresh", json={
+        "refresh_token": tokens["refresh_token"],
+    })).status_code == 401
+    assert (await client.post("/auth/password/reset/confirm", json=body)).status_code == 400
+
+
+async def test_password_reset_unknown_account_does_not_send_email(client, producer):
+    assert_no_content(await client.post("/auth/password/forgot", json={
+        "email": "unknown@example.com",
+    }))
+    producer.send_and_wait.assert_not_awaited()
+
+
+@pytest.mark.parametrize("state", ["expired", "used", "attempts-exhausted"])
+async def test_password_reset_rejects_unavailable_code(
+    client, registered_user, producer, db_sessions, state,
+):
+    code, _ = await request_reset_code(client, producer)
+    values = {
+        "expired": {"expires_at": datetime.now(timezone.utc) - timedelta(seconds=1)},
+        "used": {"used": True},
+        "attempts-exhausted": {"attempts": 5},
+    }[state]
+    async with db_sessions() as session:
+        await session.execute(update(PasswordResetCode).values(**values))
+        await session.commit()
+    response = await client.post("/auth/password/reset/confirm", json={
+        "email": CREDENTIALS["email"], "code": code, "new_password": "reset-test-password",
+    })
+    assert response.status_code == 400
+
+
+async def test_password_reset_limits_wrong_codes(client, registered_user, producer, db_sessions):
+    code, _ = await request_reset_code(client, producer)
+    body = {"email": CREDENTIALS["email"], "code": "wrong-code", "new_password": "reset-test-password"}
+    for _ in range(5):
+        assert (await client.post("/auth/password/reset/confirm", json=body)).status_code == 400
+    async with db_sessions() as session:
+        assert (await session.scalars(select(PasswordResetCode))).one().attempts == 5
+    body["code"] = code
+    assert (await client.post("/auth/password/reset/confirm", json=body)).status_code == 400
+
+
+async def test_password_reset_allows_repeated_code_after_use_and_for_another_account(
+    client, registered_user, producer, db_sessions, password_hash, monkeypatch,
+):
+    monkeypatch.setattr("src.auth.usecase.secrets.randbelow", lambda _limit: 123456)
+    code, _ = await request_reset_code(client, producer)
+    assert_no_content(await client.post("/auth/password/reset/confirm", json={
+        "email": CREDENTIALS["email"], "code": code, "new_password": "reset-test-password",
+    }))
+    assert (await request_reset_code(client, producer))[0] == code
+    async with db_sessions() as session:
+        session.add(User(
+            id=str(uuid4()), email="other@example.com", profile_id=OTHER_PROFILE_ID,
+            password_hash=password_hash,
+        ))
+        await session.commit()
+    assert (await request_reset_code(client, producer, "other@example.com"))[0] == code
+    async with db_sessions() as session:
+        stored = (await session.scalars(select(PasswordResetCode))).all()
+        assert len(stored) == 3
+        assert len({item.code_hash for item in stored}) == 1
+
+
+async def test_password_reset_reports_kafka_failure(client, registered_user, producer):
+    producer.send_and_wait.side_effect = KafkaError("Test broker unavailable")
+    response = await client.post("/auth/password/forgot", json={"email": CREDENTIALS["email"]})
+    assert response.status_code == 503
+    assert response.json()["error"]

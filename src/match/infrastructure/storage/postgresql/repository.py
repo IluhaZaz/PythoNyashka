@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -16,6 +18,22 @@ SWIPE_BY_DECISION: dict[str, MatchSwipe] = {
     SwipeDecision.like.value: "like",
     SwipeDecision.dislike.value: "dislike",
 }
+
+
+@dataclass(frozen=True)
+class SwipeOutcome:
+    peer_id: str | None
+    matched: bool
+    changed: bool
+
+
+@dataclass(frozen=True)
+class ProfileSnapshot:
+    id: str
+    name: str
+    surname: str
+    gender: str
+    email: str
 
 
 class MatchRepository:
@@ -72,24 +90,62 @@ class MatchRepository:
 
     async def update_decision(
         self, match_id: str, profile_id: str, decision: SwipeDecision,
-    ) -> bool:
+    ) -> SwipeOutcome | None:
         if not await self.lock_profile(profile_id):
-            return False
+            return None
 
         match = await self.session.get(Match, match_id)
         if match is None:
-            return False
+            return None
+
+        matched = False
+        changed = False
+        peer_id: str | None
 
         if match.initiator_profile_id == profile_id:
+            peer_id = match.target_profile_id
+            changed = (
+                decision == SwipeDecision.like
+                and match.decision == SwipeDecision.pending.value
+            )
             match.decision = decision.value
+            if changed:
+                matched = await self._has_reciprocal_like(peer_id, profile_id)
         elif match.target_profile_id == profile_id and match.decision == SwipeDecision.like:
             if not await self._answer_incoming(profile_id, match.initiator_profile_id, decision):
-                return False
+                return None
+            peer_id = match.initiator_profile_id
         else:
-            return False
+            return None
 
         await self.session.commit()
-        return True
+        return SwipeOutcome(peer_id=peer_id, matched=matched, changed=changed)
+
+    async def _has_reciprocal_like(self, initiator_id: str, target_id: str) -> bool:
+        query = (
+            select(Match.id)
+            .where(
+                Match.initiator_profile_id == initiator_id,
+                Match.target_profile_id == target_id,
+                Match.decision == SwipeDecision.like.value,
+            )
+            .limit(1)
+        )
+        return await self.session.scalar(query) is not None
+
+    async def get_profile_snapshots(self, profile_ids: set[str]) -> dict[str, ProfileSnapshot]:
+        query = select(Profile).where(Profile.id.in_(profile_ids))
+        result = await self.session.execute(query)
+        return {
+            profile.id: ProfileSnapshot(
+                id=profile.id,
+                name=profile.name,
+                surname=profile.surname,
+                gender=profile.gender,
+                email=profile.email,
+            )
+            for profile in result.scalars()
+        }
 
     async def _answer_incoming(
         self, profile_id: str, sender_id: str, decision: SwipeDecision,

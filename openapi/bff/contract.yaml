@@ -81,6 +81,44 @@ paths:
           $ref: '#/components/responses/BadRequestAuthResponse'
         '401':
           $ref: '#/components/responses/UnauthorizedResponse'
+  /auth/password/forgot:
+    post:
+      summary: Request a password reset code by email
+      operationId: forgotPassword
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordForgotRequest'
+      responses:
+        '204':
+          description: Request accepted. The response does not reveal whether the account exists.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableResponse'
+        '422':
+          $ref: '#/components/responses/UnprocessableAuthResponse'
+  /auth/password/reset/confirm:
+    post:
+      summary: Confirm password reset using the code received by email
+      operationId: resetPasswordConfirm
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+      responses:
+        '204':
+          description: Password changed and refresh sessions revoked. No response body.
+        '400':
+          $ref: '#/components/responses/BadRequestAuthResponse'
+        '422':
+          $ref: '#/components/responses/UnprocessableAuthResponse'
   /profiles:
     post:
       security: []
@@ -471,6 +509,26 @@ components:
           type: string
           format: email
         password:
+          type: string
+          format: password
+          writeOnly: true
+    PasswordForgotRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+    PasswordResetConfirmRequest:
+      type: object
+      required: [email, code, new_password]
+      properties:
+        email:
+          type: string
+          format: email
+        code:
+          type: string
+        new_password:
           type: string
           format: password
           writeOnly: true
@@ -1029,6 +1087,12 @@ components:
             $ref: '#/components/schemas/AuthTokens'
     UnauthorizedResponse:
       description: Missing or invalid access token, invalid credentials, or invalid refresh session.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServiceUnavailableResponse:
+      description: Password reset delivery is unavailable. Try again later.
       content:
         application/json:
           schema:

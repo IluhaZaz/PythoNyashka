@@ -104,6 +104,50 @@ paths:
         '401':
           $ref: '#/components/responses/UnauthorizedResponse'
 
+  /auth/password/forgot:
+    post:
+      summary: Request a password reset code by email
+      operationId: forgotPassword
+      tags:
+        - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordForgotRequest'
+      responses:
+        '204':
+          description: Always OK to avoid email enumeration
+        '503':
+          description: Password reset delivery is unavailable. Try again later.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+
+  /auth/password/reset/confirm:
+    post:
+      summary: Confirm password reset with a one-time code
+      operationId: resetPasswordConfirm
+      tags:
+        - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+      responses:
+        '204':
+          description: Password reset successfully
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+
 components:
   securitySchemes:
     BearerAuth:
@@ -164,6 +208,32 @@ components:
           format: password
           writeOnly: true
           description: New password
+
+    PasswordForgotRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          example: "user@example.com"
+
+    PasswordResetConfirmRequest:
+      type: object
+      required: [email, code, new_password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: "user@example.com"
+        code:
+          type: string
+          example: "123456"
+        new_password:
+          type: string
+          format: password
+          writeOnly: true
+          example: "NewSecret123!"
 
     AuthTokens:
       type: object

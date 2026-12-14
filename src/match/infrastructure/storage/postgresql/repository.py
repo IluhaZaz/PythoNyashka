@@ -2,10 +2,15 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from src.match.domain.schemas import MatchGet, MatchHistoryItem, MatchSwipe, SwipeDecision, match_status
+from src.match.domain.schemas import (
+    MatchGet,
+    MatchHistoryItem,
+    MatchSwipe,
+    SwipeDecision,
+    match_status,
+)
 from src.match.infrastructure.storage.postgresql.models import Match
 from src.profile.infrastructure.storage.postgresql.models import Profile
-
 
 SWIPE_BY_DECISION: dict[str, MatchSwipe] = {
     SwipeDecision.like.value: "like",

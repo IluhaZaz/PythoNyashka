@@ -27,7 +27,8 @@ def get_repository(
 
 
 def get_notification_publisher(request: Request) -> NotificationPublisher:
-    return request.app.state.notification_publisher
+    publisher: NotificationPublisher = request.app.state.notification_publisher
+    return publisher
 
 
 def register_uc(

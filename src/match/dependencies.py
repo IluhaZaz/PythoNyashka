@@ -1,10 +1,11 @@
+from collections.abc import AsyncIterator
+
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.storage.postgresql.core import DBSession
 from src.match import usecase
 from src.match.infrastructure.storage.postgresql.repository import MatchRepository
-from collections.abc import AsyncIterator
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:
@@ -36,5 +37,7 @@ def reject_match_uc(repo: MatchRepository = Depends(get_repository)) -> usecase.
     return usecase.RejectMatch(repository=repo)
 
 
-def get_match_history_uc(repo: MatchRepository = Depends(get_repository)) -> usecase.GetMatchHistory:
+def get_match_history_uc(
+    repo: MatchRepository = Depends(get_repository),
+) -> usecase.GetMatchHistory:
     return usecase.GetMatchHistory(repository=repo)

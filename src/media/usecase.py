@@ -1,7 +1,8 @@
 import uuid
+
+from src.media.domain.schemas import UploadMediaRequest
 from src.media.infrastructure.storage.postgresql.repository import MediaRepository
 from src.media.infrastructure.storage.s3.client import S3Client
-from src.media.domain.schemas import UploadMediaRequest
 
 
 class MediaNotFoundError(Exception):

@@ -1,11 +1,12 @@
 from collections.abc import AsyncIterator
+
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.infrastructure.storage.postgresql.core import DBSession
 from src.media import usecase
 from src.media.infrastructure.storage.postgresql.repository import MediaRepository
 from src.media.infrastructure.storage.s3.client import S3Client, S3Config
-from src.infrastructure.storage.postgresql.core import DBSession
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:

@@ -138,6 +138,12 @@ export function LoginPage() {
             onChange={(event) => setPassword(event.target.value)}
           />
 
+          <div className="flex justify-end">
+            <Link to="/forgot-password" className="link text-[13px]">
+              Забыл пароль?
+            </Link>
+          </div>
+
           {error && (
             <div className="flex items-start gap-2 rounded-2xl border border-coral/40 bg-coral-soft px-4 py-3">
               <Icon name="info" size={17} className="mt-0.5 shrink-0 text-coral-deep" />

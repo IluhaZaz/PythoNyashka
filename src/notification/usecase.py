@@ -1,7 +1,7 @@
 import asyncio
 import logging
+from datetime import datetime, timezone
 
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from tenacity import RetryCallState, before_sleep_log, retry, stop_after_attempt, wait_fixed
 
 from src.infrastructure.messaging.kafka.events import NotificationEvent
@@ -39,16 +39,7 @@ class CreateNotification:
             try:
                 async with asyncio.timeout(self.consumer.processing_timeout_seconds):
                     event = NotificationEvent.model_validate(message)
-
-                    notification_id = await self.repository.create(
-                        profile_id=str(event.profile_id), text=event.text,
-                    )
-                is_sent = False
-                if event.email is not None:
-                    is_sent = await self._send_email(event.email, event.subject, event.text)
-                    await self.repository.set_sent_status(
-                        notification_id, is_sent,
-                    )
+                    notification_id, is_sent = await self._handle_event(event)
             except Exception:
                 logger.exception(
                     "Failed to save notification or sent status; retrying without Kafka commit",
@@ -62,6 +53,26 @@ class CreateNotification:
                     "Created notification %s from %s, is_sent=%s",
                     notification_id, event.source, is_sent,
                 )
+
+    async def _handle_event(self, event: NotificationEvent) -> tuple[str | None, bool]:
+        if event.expires_at is not None and event.expires_at <= datetime.now(timezone.utc):
+            logger.info("Skipping expired %s notification for %s", event.source, event.profile_id)
+            return None, False
+
+        notification_id = None
+        if event.in_app:
+            notification_id = await self.repository.create(
+                profile_id=str(event.profile_id), text=event.text,
+            )
+
+        is_sent = False
+        if event.email is not None:
+            is_sent = await self._send_email(event.email, event.subject, event.text)
+            if not is_sent and event.source == "security":
+                raise RuntimeError("Security email was not delivered; retrying the event")
+            if notification_id is not None:
+                await self.repository.set_sent_status(notification_id, is_sent)
+        return notification_id, is_sent
 
     @retry(
         stop=stop_after_attempt(3),

@@ -28,6 +28,8 @@ export interface NyashkaApi {
   register(input: ProfileCreateInput): Promise<{ id: string }>
   logout(): Promise<void>
   changePassword(oldPassword: string, newPassword: string): Promise<void>
+  requestPasswordReset(email: string): Promise<void>
+  confirmPasswordReset(email: string, code: string, newPassword: string): Promise<void>
 
   getProfile(): Promise<Profile>
   updateProfile(input: ProfileUpdateInput): Promise<void>

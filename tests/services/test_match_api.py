@@ -1,8 +1,11 @@
 from datetime import datetime, timedelta
+from unittest.mock import create_autospec
 from uuid import UUID
 
 import pytest
+from aiokafka import AIOKafkaProducer
 
+from src.infrastructure.messaging.kafka.publisher import NotificationPublisher
 from src.match import dependencies
 from src.match.infrastructure.storage.postgresql.models import Match
 from src.match.main import app
@@ -18,7 +21,9 @@ pytestmark = pytest.mark.anyio
 
 
 @pytest.fixture
-async def client(service_client):
+async def client(service_client, monkeypatch):
+    publisher = NotificationPublisher(create_autospec(AIOKafkaProducer, instance=True), source="match")
+    monkeypatch.setattr(app.state, "notification_publisher", publisher, raising=False)
     async with service_client(app, dependencies) as http:
         yield http
 

@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+
 from src.media.routes import router
 
 app = FastAPI(

@@ -1,11 +1,12 @@
 import logging
 from urllib.parse import quote
-from fastapi import APIRouter, Depends, UploadFile, File
+
+from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import JSONResponse, Response
 
 from src.media import dependencies
 from src.media.domain.schemas import UploadMediaRequest
-from src.media.usecase import UploadMedia, GetMedia, MediaNotFoundError
+from src.media.usecase import GetMedia, MediaNotFoundError, UploadMedia
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +17,7 @@ router = APIRouter(prefix="/media", tags=["Media"])
 async def upload_media(
     file: UploadFile = File(...),
     usecase: UploadMedia = Depends(dependencies.upload_media_uc),
-):
+) -> JSONResponse:
     if not file or not file.filename:
         return JSONResponse(
             status_code=400,
@@ -24,7 +25,7 @@ async def upload_media(
         )
 
     file_bytes = await file.read()
-    
+
     req = UploadMediaRequest(
         filename=file.filename,
         content_type=file.content_type or "application/octet-stream",
@@ -40,7 +41,7 @@ async def upload_media(
 async def get_media_by_id(
     media_id: str,
     usecase: GetMedia = Depends(dependencies.get_media_uc),
-):
+) -> Response:
     try:
         file_bytes, content_type, filename = await usecase.execute(media_id)
         return Response(

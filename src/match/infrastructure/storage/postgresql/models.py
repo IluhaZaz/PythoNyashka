@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import String, DateTime, func
+from sqlalchemy import DateTime, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.infrastructure.storage.postgresql.models import Base
@@ -16,8 +16,8 @@ class Match(MatchMixin, Base):
     __tablename__ = "matches"
 
     id: Mapped[str] = mapped_column(
-        String(36), 
-        primary_key=True, 
+        String(36),
+        primary_key=True,
         default=lambda: str(uuid.uuid4())
     )
     initiator_profile_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
@@ -25,9 +25,9 @@ class Match(MatchMixin, Base):
     decision: Mapped[str] = mapped_column(
         "status", String(20), nullable=False, default=SwipeDecision.pending.value,
     )
-    
+
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), 
-        server_default=func.now(), 
+        DateTime(timezone=True),
+        server_default=func.now(),
         nullable=False
     )

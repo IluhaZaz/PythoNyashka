@@ -4,6 +4,7 @@ import subprocess
 import sys
 from collections import Counter
 from datetime import datetime, timezone
+from io import TextIOWrapper
 from pathlib import Path
 from tempfile import mkdtemp
 from xml.etree import ElementTree
@@ -72,6 +73,8 @@ def run_job(name: str, report_dir: Path) -> int:
                 errors="replace",
                 env={**os.environ, "PYTHONIOENCODING": "utf-8"},
             ) as process:
+                if process.stdout is None:
+                    raise OSError("Test output pipe is unavailable")
                 for line in process.stdout:
                     output.write(line)
                     print(line, end="", flush=True)
@@ -99,8 +102,43 @@ def read_results(xml: Path) -> list[tuple[str, str, str]]:
     return results
 
 
+def publish_github_results(suites: dict[str, tuple[Counter[str], bool]]) -> None:
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not summary:
+        return
+
+    totals: Counter[str] = Counter()
+    with open(summary, "a", encoding="utf-8") as report:
+        report.write("### Test results\n\n")
+        report.write("| Suite | Result | Passed | Failed | Errors | Skipped | XFAIL |\n")
+        report.write("| --- | --- | ---: | ---: | ---: | ---: | ---: |\n")
+        for job, (counts, passed) in suites.items():
+            if not counts:
+                report.write(f"| {job} | Missing or empty JUnit report | — | — | — | — | — |\n")
+                continue
+            totals.update(counts)
+            result = "PASS" if passed else "FAIL"
+            report.write(
+                f"| {job} | {result} | {counts['PASS']} | {counts['FAIL']} | "
+                f"{counts['ERROR']} | {counts['SKIP']} | {counts['XFAIL']} |\n"
+            )
+
+    output = os.environ.get("GITHUB_OUTPUT")
+    if output:
+        errors = "1 error" if totals["ERROR"] == 1 else f"{totals['ERROR']} errors"
+        label = (
+            f"{totals['PASS']} passed, {totals['FAIL']} failed, {errors}, "
+            f"{totals['SKIP']} skipped, {totals['XFAIL']} xfailed"
+        )
+        if any(not counts for counts, _ in suites.values()):
+            label = f"Incomplete reports · {label}"
+        with open(output, "a", encoding="utf-8") as outputs:
+            outputs.write(f"totals={label}\n")
+
+
 def main() -> int:
-    sys.stdout.reconfigure(errors="replace")
+    if isinstance(sys.stdout, TextIOWrapper):
+        sys.stdout.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description="Run a test suite and save results.")
     parser.add_argument("suite", choices=[*MODULES, "frontend", "regression"])
     parser.add_argument("--report-dir", type=Path, default=ROOT / "test-reports")
@@ -110,7 +148,7 @@ def main() -> int:
     directory = Path(mkdtemp(prefix=f"{timestamp}-{args.suite}-", dir=args.report_dir.resolve()))
     jobs = ("backend", "frontend", "e2e") if args.suite == "regression" else (args.suite,)
     summary = directory / "summary.txt"
-    success = True
+    suites: dict[str, tuple[Counter[str], bool]] = {}
 
     with summary.open("w", encoding="utf-8") as report:
         report.write(f"Suite: {args.suite}\n")
@@ -121,7 +159,7 @@ def main() -> int:
                 results = read_results(directory / f"{job}.xml")
             except (OSError, ElementTree.ParseError) as error:
                 report.write(f"ERROR: JUnit report unavailable: {error}\n")
-                success = False
+                suites[job] = (Counter(), False)
                 report.flush()
                 continue
             counts = Counter(status for status, _, _ in results)
@@ -134,10 +172,12 @@ def main() -> int:
                 report.write(f"{status:5} {name}{reason}\n")
             if not results:
                 report.write("ERROR: No test cases in the JUnit report\n")
-            if code != 0 or not results or counts["FAIL"] or counts["ERROR"]:
-                success = False
+            passed = code == 0 and bool(results) and not counts["FAIL"] and not counts["ERROR"]
+            suites[job] = (counts, passed)
             report.flush()
+        success = all(passed for _, passed in suites.values())
         report.write(f"\nResult: {'PASS' if success else 'FAIL'}\n")
+    publish_github_results(suites)
     print(f"\nReport: {summary}")
     return 0 if success else 1
 

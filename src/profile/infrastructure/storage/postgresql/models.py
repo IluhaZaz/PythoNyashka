@@ -1,9 +1,9 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import String, DateTime, func
+from sqlalchemy import DateTime, String, func
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import mapped_column, Mapped
+from sqlalchemy.orm import Mapped, mapped_column
 
 from src.infrastructure.storage.postgresql.models import Base
 
@@ -16,8 +16,8 @@ class Profile(ProfileMixin, Base):
     __tablename__ = "profiles"
 
     id: Mapped[str] = mapped_column(
-        String(36), 
-        primary_key=True, 
+        String(36),
+        primary_key=True,
         default=lambda: str(uuid.uuid4())
     )
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
@@ -28,15 +28,15 @@ class Profile(ProfileMixin, Base):
     bio: Mapped[str] = mapped_column(String(1000), nullable=False)
     gender: Mapped[str] = mapped_column(String(10), nullable=False)  # "male" или "female"
     tags: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
-    
+
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), 
-        server_default=func.now(), 
+        DateTime(timezone=True),
+        server_default=func.now(),
         nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), 
-        server_default=func.now(), 
-        onupdate=func.now(), 
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
         nullable=False
     )

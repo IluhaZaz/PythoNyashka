@@ -1,8 +1,8 @@
-import { DEFAULT_FILTERS, type FeedFilters } from '@/api/types'
+import { type FeedFilters } from '@/api/types'
 import { cn } from '@/lib/cn'
 import { stickerClass } from '@/lib/tags'
 import { Button } from '@/components/ui/Button'
-import { Toggle } from '@/components/ui/Field'
+import { Segmented } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
 
 const POPULAR = [
@@ -26,18 +26,22 @@ const POPULAR = [
 
 export function FiltersPanel({
   filters,
+  applied,
   onChange,
+  onApply,
   onReset,
   remaining,
   total,
 }: {
   filters: FeedFilters
+  applied: FeedFilters
   onChange: (patch: Partial<FeedFilters>) => void
+  onApply: () => void
   onReset: () => void
   remaining: number
   total: number
 }) {
-  const dirty = JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS)
+  const dirty = JSON.stringify(filters) !== JSON.stringify(applied)
 
   const toggleTag = (tag: string) => {
     onChange({
@@ -57,23 +61,16 @@ export function FiltersPanel({
       </div>
 
       <div>
-        <div className="mb-2 flex items-baseline justify-between">
-          <label className="label mb-0" htmlFor="filter-distance">
-            Расстояние
-          </label>
-          <span className="font-mono text-[12px] font-bold text-coral-deep">
-            до {filters.maxDistanceKm} км
-          </span>
-        </div>
-        <input
-          id="filter-distance"
-          type="range"
-          className="range"
-          min={1}
-          max={100}
-          step={1}
-          value={filters.maxDistanceKm}
-          onChange={(event) => onChange({ maxDistanceKm: Number(event.target.value) })}
+        <p className="label">Кого показывать</p>
+        <Segmented
+          value={filters.gender}
+          onChange={(value) => onChange({ gender: value })}
+          options={[
+            { value: 'any', label: 'Все' },
+            { value: 'female', label: '♀' },
+            { value: 'male', label: '♂' },
+          ]}
+          className="w-full [&>button]:flex-1 [&>button]:px-1 [&>button]:text-[17px] [&>button]:font-black [&>button]:[-webkit-text-stroke:0.5px_currentColor]"
         />
       </div>
 
@@ -110,15 +107,6 @@ export function FiltersPanel({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-line bg-surface px-4 py-3">
-        <Toggle
-          checked={filters.onlineOnly}
-          onChange={(value) => onChange({ onlineOnly: value })}
-          label="Только в сети"
-          hint="Отвечают прямо сейчас"
-        />
-      </div>
-
       <div>
         <p className="label">Обязательные теги</p>
         <div className="flex flex-wrap gap-1.5">
@@ -148,9 +136,14 @@ export function FiltersPanel({
         )}
       </div>
 
-      <Button variant="ghost" size="sm" icon="refresh" onClick={onReset} disabled={!dirty} className="w-full">
-        Сбросить фильтры
-      </Button>
+      <div className="space-y-2">
+        <Button icon="check" size="sm" onClick={onApply} disabled={!dirty} className="w-full">
+          Применить фильтр
+        </Button>
+        <Button variant="ghost" size="sm" icon="refresh" onClick={onReset} disabled={!dirty} className="w-full">
+          Сбросить
+        </Button>
+      </div>
     </div>
   )
 }

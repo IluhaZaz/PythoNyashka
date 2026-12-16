@@ -52,7 +52,20 @@ it('shows a local validation error before sending an incomplete form', () => {
   expect(fetchMock).not.toHaveBeenCalled()
 })
 
-it('submits credentials, saves the session and opens the feed after a successful login', async () => {
+it.each([
+  { name: 'default', saved: null, feedUrl: '/api/matches?age_min=18&age_max=35' },
+  {
+    name: 'legacy',
+    saved: { ageMin: 22, ageMax: 31, tags: ['sql'], maxDistanceKm: 50, onlineOnly: false },
+    feedUrl: '/api/matches?age_min=22&age_max=31&tags=sql',
+  },
+  {
+    name: 'saved gender',
+    saved: { ageMin: 20, ageMax: 30, tags: [], gender: 'female' },
+    feedUrl: '/api/matches?age_min=20&age_max=30&gender=female',
+  },
+])('saves the session and opens the feed with $name filters after login', async ({ saved, feedUrl }) => {
+  if (saved) localStorage.setItem('nyashka:feed-filters', JSON.stringify(saved))
   window.history.replaceState(null, '', '/login')
   fetchMock.mockImplementation(async (url) => {
     if (url === '/api/auth/login') return Response.json({
@@ -61,7 +74,7 @@ it('submits credentials, saves the session and opens the feed after a successful
     if (url === '/api/profiles') return Response.json({
       profile: { id: 'profile-id', name: 'Ada', surname: 'Lovelace', tags: ['python'] },
     })
-    if (url === '/api/matches') return new Response(null, { status: 404 })
+    if (url === feedUrl) return new Response(null, { status: 404 })
     if (String(url).startsWith('/api/notifications?')) return Response.json({ notifications: [] })
     throw new Error('Unexpected API request: ' + url)
   })
@@ -73,7 +86,7 @@ it('submits credentials, saves the session and opens the feed after a successful
   expect(fetchMock).toHaveBeenCalledWith('/api/auth/login', expect.objectContaining({
     method: 'POST', body: JSON.stringify({ email: 'ada@example.com', password: 'test-password' }),
   }))
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/matches', expect.objectContaining({
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(feedUrl, expect.objectContaining({
     headers: { Authorization: 'Bearer access-from-bff' },
   })))
   expect(await screen.findByText('Анкеты закончились')).toBeTruthy()

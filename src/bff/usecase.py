@@ -692,9 +692,21 @@ class Matches:
         self.profile_id = profile_id
         self.client = client
 
-    async def get_next(self) -> MatchGet:
+    async def get_next(
+        self,
+        *,
+        age_min: int | None = None,
+        age_max: int | None = None,
+        tags: list[str] | None = None,
+        gender: str | None = None,
+    ) -> MatchGet:
         response = await get_match.asyncio_detailed(
-            client=self.client, profile_id=_require_profile_id(self.profile_id),
+            client=self.client,
+            profile_id=_require_profile_id(self.profile_id),
+            age_min=age_min,
+            age_max=age_max,
+            tags=tags,
+            gender=gender,
         )
         if response.parsed is not None:
             return MatchGet.model_validate(response.parsed.to_dict())

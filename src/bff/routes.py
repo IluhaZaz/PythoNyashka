@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, Form, Query, Request
@@ -69,8 +69,19 @@ matches_router = APIRouter(
 
 
 @matches_router.get("", operation_id="getMatch", responses={404: {"model": ErrorResponse}})
-async def get_match(usecase: Annotated[Matches, Depends(dependencies.matches_uc)]) -> MatchGet:
-    return await usecase.get_next()
+async def get_match(
+    usecase: Annotated[Matches, Depends(dependencies.matches_uc)],
+    age_min: int | None = Query(None, ge=18),
+    age_max: int | None = Query(None),
+    tags: Annotated[list[str] | None, Query()] = None,
+    gender: Literal["male", "female"] | None = Query(None),
+) -> MatchGet:
+    return await usecase.get_next(
+        age_min=age_min,
+        age_max=age_max,
+        tags=tags,
+        gender=gender,
+    )
 
 
 @matches_router.get("/history", operation_id="getMatchHistory")

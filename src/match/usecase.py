@@ -10,7 +10,15 @@ class GetNextMatch:
     def __init__(self, repository: MatchRepository):
         self.repository = repository
 
-    async def execute(self, profile_id: str) -> MatchGet:
+    async def execute(
+        self,
+        profile_id: str,
+        *,
+        age_min: int | None = None,
+        age_max: int | None = None,
+        tags: list[str] | None = None,
+        gender: str | None = None,
+    ) -> MatchGet:
         if not await self.repository.lock_profile(profile_id):
             raise MatchNotFoundError("Profile not found")
 
@@ -18,7 +26,13 @@ class GetNextMatch:
         if pending is not None:
             return pending
 
-        target_profile_id = await self.repository.find_candidate(profile_id)
+        target_profile_id = await self.repository.find_candidate(
+            profile_id,
+            age_min=age_min,
+            age_max=age_max,
+            tags=tags,
+            gender=gender,
+        )
         if target_profile_id is None:
             raise MatchNotFoundError("No more profiles available for matching")
 

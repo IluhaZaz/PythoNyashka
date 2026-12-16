@@ -43,18 +43,36 @@ class MatchRepository:
             return None
         return self._to_response(match, other_decision=None)
 
-    async def find_candidate(self, profile_id: str) -> str | None:
+    async def find_candidate(
+        self,
+        profile_id: str,
+        *,
+        age_min: int | None = None,
+        age_max: int | None = None,
+        tags: list[str] | None = None,
+        gender: str | None = None,
+    ) -> str | None:
         me = await self.session.get(Profile, profile_id)
         if me is None:
             return None
 
         seen = select(Match.target_profile_id).where(Match.initiator_profile_id == profile_id)
+        conditions = [
+            Profile.id != profile_id,
+            Profile.id.not_in(seen),
+        ]
+        if age_min is not None:
+            conditions.append(Profile.age >= age_min)
+        if age_max is not None:
+            conditions.append(Profile.age <= age_max)
+        if gender is not None:
+            conditions.append(Profile.gender == gender)
+        if tags:
+            conditions.append(Profile.tags.contains(tags))
+
         rows = (
             await self.session.execute(
-                select(Profile.id, Profile.age, Profile.tags).where(
-                    Profile.id != profile_id,
-                    Profile.id.not_in(seen),
-                )
+                select(Profile.id, Profile.age, Profile.tags).where(*conditions)
             )
         ).all()
 

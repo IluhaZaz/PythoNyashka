@@ -47,7 +47,7 @@ it('maps the candidate profile to the match ID and sends the swipe as a JSON sca
   await expect(liveApi.swipe('profile-id', 'like')).resolves.toMatchObject({ decision: 'like' })
 
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-    '/api/matches', '/api/profiles/profile-id/public', '/api/matches/match-id/swipe',
+    '/api/matches?age_min=18&age_max=35', '/api/profiles/profile-id/public', '/api/matches/match-id/swipe',
   ])
   expect(fetchMock.mock.calls[2][1]).toMatchObject({
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '"like"',

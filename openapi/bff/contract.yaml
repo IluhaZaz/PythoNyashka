@@ -330,6 +330,29 @@ paths:
       description: Issue an unseen profile on every call, prioritizing incoming likes.
       tags:
       - Matches
+      parameters:
+        - name: age_min
+          in: query
+          schema:
+            type: integer
+            minimum: 18
+        - name: age_max
+          in: query
+          schema:
+            type: integer
+        - name: tags
+          in: query
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+        - name: gender
+          in: query
+          schema:
+            type: string
+            enum: [male, female]
       responses:
         '401':
           $ref: '#/components/responses/UnauthorizedResponse'

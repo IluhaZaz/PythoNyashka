@@ -63,8 +63,17 @@ async function getPublicProfile(profileId: string): Promise<PublicProfile | null
   }
 }
 
-async function nextCandidate(): Promise<FeedPage> {
-  const match = await request<Match>('/matches').catch((error: unknown) => {
+function feedQuery(filters: FeedFilters): string {
+  const params = new URLSearchParams()
+  params.set('age_min', String(filters.ageMin))
+  params.set('age_max', String(filters.ageMax))
+  if (filters.gender !== 'any') params.set('gender', filters.gender)
+  for (const tag of filters.tags) params.append('tags', tag)
+  return params.toString()
+}
+
+async function nextCandidate(filters: FeedFilters): Promise<FeedPage> {
+  const match = await request<Match>(`/matches?${feedQuery(filters)}`).catch((error: unknown) => {
     if (error instanceof ApiError && error.status === 404) return null
     throw error
   })
@@ -150,8 +159,8 @@ export const liveApi: NyashkaApi = {
     return request<void>(`/notifications/${id}/read`, { method: 'POST' })
   },
 
-  feed(_filters: FeedFilters) {
-    return nextCandidate()
+  feed(filters: FeedFilters) {
+    return nextCandidate(filters)
   },
 
   swipe(profileId, decision) {

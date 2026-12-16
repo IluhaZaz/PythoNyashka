@@ -277,9 +277,8 @@ export const mockApi: NyashkaApi = {
     )
     const candidates = db.people
       .filter((person) => !db.swipes[person.id] && !blocked.has(person.id))
-      .filter((person) => person.distanceKm <= filters.maxDistanceKm)
       .filter((person) => person.age >= filters.ageMin && person.age <= filters.ageMax)
-      .filter((person) => !filters.onlineOnly || person.online)
+      .filter((person) => filters.gender === 'any' || person.gender === filters.gender)
       .filter(
         (person) =>
           filters.tags.length === 0 ||

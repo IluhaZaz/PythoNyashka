@@ -1,6 +1,7 @@
 import type { ProfileTag } from '@/lib/tags'
 
 export type Gender = 'male' | 'female'
+export type GenderFilter = Gender | 'any'
 export type SwipeDecision = 'like' | 'dislike'
 export type MatchStatus = 'noResponse' | 'accepted' | 'rejected'
 
@@ -102,19 +103,17 @@ export interface ChatSummary {
 }
 
 export interface FeedFilters {
-  maxDistanceKm: number
   ageMin: number
   ageMax: number
   tags: string[]
-  onlineOnly: boolean
+  gender: GenderFilter
 }
 
 export const DEFAULT_FILTERS: FeedFilters = {
-  maxDistanceKm: 50,
   ageMin: 18,
   ageMax: 35,
   tags: [],
-  onlineOnly: false,
+  gender: 'any',
 }
 
 export interface SwipeResult {

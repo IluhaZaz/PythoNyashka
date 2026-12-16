@@ -13,12 +13,25 @@ from ...types import UNSET, Response
 def _get_kwargs(
     *,
     profile_id: UUID,
+    age_min: int | None = None,
+    age_max: int | None = None,
+    tags: list[str] | None = None,
+    gender: str | None = None,
 ) -> dict[str, Any]:
 
     params: dict[str, Any] = {}
 
     json_profile_id = str(profile_id)
     params["profile_id"] = json_profile_id
+
+    if age_min is not None:
+        params["age_min"] = age_min
+    if age_max is not None:
+        params["age_max"] = age_max
+    if tags:
+        params["tags"] = tags
+    if gender is not None:
+        params["gender"] = gender
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -60,6 +73,10 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
     profile_id: UUID,
+    age_min: int | None = None,
+    age_max: int | None = None,
+    tags: list[str] | None = None,
+    gender: str | None = None,
 ) -> Response[MatchGet]:
     """Get match
 
@@ -78,6 +95,10 @@ def sync_detailed(
 
     kwargs = _get_kwargs(
         profile_id=profile_id,
+        age_min=age_min,
+        age_max=age_max,
+        tags=tags,
+        gender=gender,
     )
 
     response = client.get_httpx_client().request(
@@ -91,6 +112,10 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
     profile_id: UUID,
+    age_min: int | None = None,
+    age_max: int | None = None,
+    tags: list[str] | None = None,
+    gender: str | None = None,
 ) -> MatchGet | None:
     """Get match
 
@@ -110,6 +135,10 @@ def sync(
     return sync_detailed(
         client=client,
         profile_id=profile_id,
+        age_min=age_min,
+        age_max=age_max,
+        tags=tags,
+        gender=gender,
     ).parsed
 
 
@@ -117,6 +146,10 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
     profile_id: UUID,
+    age_min: int | None = None,
+    age_max: int | None = None,
+    tags: list[str] | None = None,
+    gender: str | None = None,
 ) -> Response[MatchGet]:
     """Get match
 
@@ -135,6 +168,10 @@ async def asyncio_detailed(
 
     kwargs = _get_kwargs(
         profile_id=profile_id,
+        age_min=age_min,
+        age_max=age_max,
+        tags=tags,
+        gender=gender,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -146,6 +183,10 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
     profile_id: UUID,
+    age_min: int | None = None,
+    age_max: int | None = None,
+    tags: list[str] | None = None,
+    gender: str | None = None,
 ) -> MatchGet | None:
     """Get match
 
@@ -166,5 +207,9 @@ async def asyncio(
         await asyncio_detailed(
             client=client,
             profile_id=profile_id,
+            age_min=age_min,
+            age_max=age_max,
+            tags=tags,
+            gender=gender,
         )
     ).parsed

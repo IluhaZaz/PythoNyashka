@@ -31,6 +31,7 @@ export function SwipesPage() {
   const { data: matches } = useMatchHistory()
 
   const [filters, setFilters] = useState<FeedFilters>(() => readJson('feed-filters', DEFAULT_FILTERS))
+  const [draft, setDraft] = useState<FeedFilters>(filters)
   const [dismissed, setDismissed] = useState<string[]>([])
   const [history, setHistory] = useState<LastAction[]>([])
   const [flying, setFlying] = useState<'like' | 'dislike' | null>(null)
@@ -128,7 +129,13 @@ export function SwipesPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [decide, matched, opened, filtersOpen])
 
+  const applyFilters = () => {
+    setFilters(draft)
+    push({ tone: 'mint', emoji: '✨', title: 'Фильтры применены' })
+  }
+
   const resetFilters = () => {
+    setDraft(DEFAULT_FILTERS)
     setFilters(DEFAULT_FILTERS)
     push({ tone: 'sky', emoji: '🧹', title: 'Фильтры сброшены' })
   }
@@ -138,8 +145,10 @@ export function SwipesPage() {
 
   const panel = (
     <FiltersPanel
-      filters={filters}
-      onChange={(patch) => setFilters((value) => ({ ...value, ...patch }))}
+      filters={draft}
+      applied={filters}
+      onChange={(patch) => setDraft((value) => ({ ...value, ...patch }))}
+      onApply={applyFilters}
       onReset={resetFilters}
       remaining={visible.length}
       total={feed.data?.total ?? 0}

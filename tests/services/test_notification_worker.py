@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, call, create_autospec
 
 import pytest
@@ -87,6 +88,49 @@ async def test_worker_retries_event_without_committing_offset_on_database_failur
     consumer.retry.assert_called_once()
     consumer.commit.assert_not_awaited()
     sender.send.assert_not_awaited()
+
+
+async def test_security_email_is_retried_without_commit_until_smtp_recovers(consumer, monkeypatch):
+    event = NotificationEvent(
+        source="security", profile_id=PROFILE_ID, text="Synthetic reset email",
+        email="recipient@example.com", in_app=False,
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=30),
+    )
+    consumer.run.side_effect = [event, event, asyncio.CancelledError()]
+    repo = create_autospec(NotificationRepository, instance=True)
+    sender = create_autospec(SMTPSender, instance=True)
+    sender.send.side_effect = [OSError("SMTP unavailable")] * 3 + [None]
+    monkeypatch.setattr(
+        CreateNotification, "_send_email", CreateNotification._send_email.retry_with(wait=wait_none()),
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await CreateNotification(consumer, repo, sender).execute()
+
+    assert sender.send.await_count == 4
+    consumer.retry.assert_called_once()
+    consumer.commit.assert_awaited_once()
+    repo.create.assert_not_awaited()
+    repo.set_sent_status.assert_not_awaited()
+
+
+async def test_expired_security_email_is_discarded_without_sending(consumer):
+    event = NotificationEvent(
+        source="security", profile_id=PROFILE_ID, text="Expired reset email",
+        email="recipient@example.com", in_app=False,
+        expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+    )
+    consumer.run.side_effect = [event, asyncio.CancelledError()]
+    repo = create_autospec(NotificationRepository, instance=True)
+    sender = create_autospec(SMTPSender, instance=True)
+
+    with pytest.raises(asyncio.CancelledError):
+        await CreateNotification(consumer, repo, sender).execute()
+
+    consumer.commit.assert_awaited_once()
+    consumer.retry.assert_not_called()
+    sender.send.assert_not_awaited()
+    repo.create.assert_not_awaited()
 
 
 async def test_worker_acknowledges_redelivery_only_after_a_successful_write(consumer):

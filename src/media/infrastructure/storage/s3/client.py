@@ -1,13 +1,15 @@
-from pydantic import Field, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from typing import cast
+
 import boto3
 from botocore.client import Config
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class S3Config(BaseSettings):
     endpoint_url: str = Field(default="http://localhost:9000")
     access_key: str = Field(default="minioadmin")
-    secret_key: SecretStr = Field(default="minioadmin")
+    secret_key: SecretStr = Field(default=SecretStr("minioadmin"))
     bucket_name: str = Field(default="media")
 
     model_config = SettingsConfigDict(env_prefix="s3_")
@@ -25,7 +27,7 @@ class S3Client:
         )
         self._ensure_bucket()
 
-    def _ensure_bucket(self):
+    def _ensure_bucket(self) -> None:
         try:
             self.client.head_bucket(Bucket=self.config.bucket_name)
         except Exception:
@@ -44,4 +46,4 @@ class S3Client:
             Bucket=self.config.bucket_name,
             Key=file_key,
         )
-        return response["Body"].read()
+        return cast(bytes, response["Body"].read())

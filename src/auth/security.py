@@ -1,10 +1,10 @@
 from datetime import datetime, timedelta
+from typing import Any
 
 import jwt
+from pwdlib import PasswordHash
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pwdlib import PasswordHash
-
 
 password_hasher = PasswordHash.recommended()
 
@@ -14,6 +14,8 @@ class AuthConfig(BaseSettings):
     jwt_secret: SecretStr = Field(min_length=32)
     access_ttl_seconds: int = Field(default=900, gt=0)
     refresh_ttl_days: int = Field(default=30, gt=0)
+    reset_code_ttl_minutes: int = Field(default=30, gt=0)
+    reset_max_attempts: int = Field(default=5, gt=0)
 
     model_config = SettingsConfigDict(env_prefix="auth_")
 
@@ -46,7 +48,7 @@ class TokenService:
             algorithm="HS256",
         )
 
-    def verify_access_token(self, token: str) -> dict:
+    def verify_access_token(self, token: str) -> dict[str, Any]:
         payload = jwt.decode(
             token,
             key=self.config.jwt_secret.get_secret_value(),

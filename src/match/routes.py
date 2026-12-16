@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse, Response
 
 from src.match import dependencies
-from src.match.domain.schemas import MatchGet, MatchesGetResponse
+from src.match.domain.schemas import MatchesGetResponse, MatchGet
 from src.match.usecase import (
     AcceptMatch,
     GetMatchHistory,

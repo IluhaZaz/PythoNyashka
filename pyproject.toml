@@ -37,6 +37,8 @@ mypy = "^2.4.0"
 openapi-python-client = "^0.29.1"
 pytest = "^8.4.0"
 pytest-cov = "^7.0.0"
+bandit = "^1.9.4"
+radon = "^6.0.1"
 
 [tool.poe.tasks.ruff]
 shell = "ruff check --no-cache --show-fixes --output-format grouped src"
@@ -46,6 +48,12 @@ shell = "ruff check src --fix"
 
 [tool.poe.tasks.mypy]
 shell = "mypy src"
+
+[tool.poe.tasks.bandit]
+cmd = "python scripts/run_analysis.py bandit"
+
+[tool.poe.tasks.radon]
+cmd = "python scripts/run_analysis.py radon"
 
 [tool.poe.tasks.test]
 cmd = "pytest"

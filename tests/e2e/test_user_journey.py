@@ -1,4 +1,5 @@
 from base64 import b64decode
+import re
 from time import monotonic, sleep
 from urllib.parse import urlsplit
 
@@ -229,3 +230,37 @@ def test_registration_matching_chat_notifications_and_sessions(stand):
 def url_origin(url):
     parts = urlsplit(url)
     return parts.scheme, parts.hostname, parts.port
+
+
+def test_password_reset_via_email_and_new_login(stand):
+    client = stand.client
+    email = "e2e-reset@example.com"
+    profile_id = signup(client, email).json()["id"]
+    old_tokens = request(client, "POST", "/auth/login", 200, json=credentials(email)).json()
+    request(client, "POST", "/auth/password/forgot", 204, json={"email": "unknown@example.com"})
+    request(client, "POST", "/auth/password/forgot", 204, json={"email": email})
+
+    deadline = monotonic() + 45
+    code = None
+    while monotonic() < deadline:
+        messages = [item for item in stand.inbox() if "Сброс пароля" in item["Subject"]
+                    and any(address["Address"] == email for address in item["To"])]
+        if messages:
+            text = stand.message(messages[0]["ID"])["Text"]
+            code = re.search(r"\b(\d{6})\b", text).group(1)
+            break
+        sleep(0.5)
+    assert code is not None, "Password reset email did not arrive"
+
+    body = {"email": email, "code": code, "new_password": NEW_PASSWORD}
+    request(client, "POST", "/auth/password/reset/confirm", 400, json={**body, "code": "wrong"})
+    request(client, "POST", "/auth/password/reset/confirm", 204, json=body)
+    request(client, "POST", "/auth/password/reset/confirm", 400, json=body)
+    request(client, "POST", "/auth/login", 401, json=credentials(email))
+    fresh = request(client, "POST", "/auth/login", 200, json=credentials(email, NEW_PASSWORD)).json()
+    request(client, "POST", "/auth/refresh", 401, json={"refresh_token": old_tokens["refresh_token"]})
+    notifications = request(
+        client, "GET", "/notifications", 200, headers=bearer(fresh),
+    ).json()["notifications"]
+    assert all(item["profile_id"] == profile_id for item in notifications)
+    assert all("Код для сброса пароля" not in item["text"] for item in notifications)

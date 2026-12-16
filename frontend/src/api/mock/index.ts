@@ -206,6 +206,20 @@ export const mockApi: NyashkaApi = {
     save()
   },
 
+  async requestPasswordReset(email) {
+    await latency()
+    const account = db.accounts.find((item) => item.email.toLowerCase() === email.trim().toLowerCase())
+    if (account) pushNotification(`Демо: код сброса — 123456 (для ${account.email})`)
+  },
+
+  async confirmPasswordReset(email, code, newPassword) {
+    await latency()
+    const account = db.accounts.find((item) => item.email.toLowerCase() === email.trim().toLowerCase())
+    if (!account || code !== '123456') throw new ApiError(400, 'Неверный или истёкший код')
+    account.password = newPassword
+    save()
+  },
+
   async getProfile() {
     await latency()
     const id = currentProfileId()

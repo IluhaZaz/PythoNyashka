@@ -3,7 +3,7 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 
-from pydantic import EmailStr, Field, SecretStr, model_validator
+from pydantic import EmailStr, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 

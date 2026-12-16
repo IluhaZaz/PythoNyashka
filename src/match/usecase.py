@@ -1,9 +1,14 @@
+from src.infrastructure.messaging.kafka.publisher import NotificationPublisher
 from src.match.domain.schemas import MatchGet, MatchHistoryItem, SwipeDecision
-from src.match.infrastructure.storage.postgresql.repository import MatchRepository
+from src.match.infrastructure.storage.postgresql.repository import MatchRepository, ProfileSnapshot
 
 
 class MatchNotFoundError(Exception):
     pass
+
+
+def liked_verb(gender: str) -> str:
+    return "лайкнула" if gender == "female" else "лайкнул"
 
 
 class GetNextMatch:
@@ -43,13 +48,50 @@ class GetNextMatch:
 
 
 class AcceptMatch:
-    def __init__(self, repository: MatchRepository):
+    def __init__(
+        self, repository: MatchRepository, notification_publisher: NotificationPublisher,
+    ) -> None:
         self.repository = repository
+        self.notification_publisher = notification_publisher
 
     async def execute(self, match_id: str, profile_id: str) -> None:
-        updated = await self.repository.update_decision(match_id, profile_id, SwipeDecision.like)
-        if not updated:
+        outcome = await self.repository.update_decision(
+            match_id, profile_id, SwipeDecision.like,
+        )
+        if outcome is None:
             raise MatchNotFoundError("Match not found or unauthorized")
+        if not outcome.changed or outcome.peer_id is None:
+            return
+
+        snapshots = await self.repository.get_profile_snapshots({profile_id, outcome.peer_id})
+        me = snapshots.get(profile_id)
+        other = snapshots.get(outcome.peer_id)
+        if me is None or other is None:
+            return
+
+        if outcome.matched:
+            await self._notify_match(me, other)
+        else:
+            await self._notify_like(liker=me, target=other)
+
+    async def _notify_like(self, liker: ProfileSnapshot, target: ProfileSnapshot) -> None:
+        text = f"{liker.name} {liker.surname} {liked_verb(liker.gender)} вас"
+        await self.notification_publisher.publish(target.id, text)
+
+    async def _notify_match(self, me: ProfileSnapshot, other: ProfileSnapshot) -> None:
+        subject = "У вас мэтч в PythoNyashka"
+        await self.notification_publisher.publish(
+            me.id,
+            f"У вас взаимная симпатия с {other.name} {other.surname}!",
+            email=me.email,
+            subject=subject,
+        )
+        await self.notification_publisher.publish(
+            other.id,
+            f"У вас взаимная симпатия с {me.name} {me.surname}!",
+            email=other.email,
+            subject=subject,
+        )
 
 
 class RejectMatch:
@@ -57,10 +99,10 @@ class RejectMatch:
         self.repository = repository
 
     async def execute(self, match_id: str, profile_id: str) -> None:
-        updated = await self.repository.update_decision(
+        outcome = await self.repository.update_decision(
             match_id, profile_id, SwipeDecision.dislike,
         )
-        if not updated:
+        if outcome is None:
             raise MatchNotFoundError("Match not found or unauthorized")
 
 

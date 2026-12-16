@@ -19,8 +19,8 @@ class CreateProfile:
     async def execute(self, req: ProfileCreate) -> str:
         try:
             return await self.repository.create(req)
-        except IntegrityError:
-            raise ProfileAlreadyExistsError("email already used")
+        except IntegrityError as exc:
+            raise ProfileAlreadyExistsError("email already used") from exc
 
 
 class UpdateProfile:

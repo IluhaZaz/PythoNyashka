@@ -5,6 +5,7 @@ import subprocess
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 from uuid import uuid4
 
 import httpx
@@ -20,6 +21,12 @@ class Stand:
     env: dict[str, str]
 
     def inbox(self) -> list[dict]:
+        return self._mailpit("/api/v1/messages")["messages"] or []
+
+    def message(self, message_id: str) -> dict:
+        return self._mailpit(f"/api/v1/message/{quote(message_id, safe='')}")
+
+    def _mailpit(self, path: str) -> dict:
         result = subprocess.run(
             [
                 *self.compose,
@@ -28,8 +35,9 @@ class Stand:
                 "bff",
                 "python",
                 "-c",
-                "from urllib.request import urlopen; "
-                "print(urlopen('http://mailpit:8025/api/v1/messages', timeout=3).read().decode())",
+                "import sys; from urllib.request import urlopen; "
+                "print(urlopen(sys.argv[1], timeout=3).read().decode())",
+                f"http://mailpit:8025{path}",
             ],
             env=self.env,
             capture_output=True,
@@ -38,7 +46,7 @@ class Stand:
             check=True,
             timeout=10,
         )
-        return json.loads(result.stdout)["messages"] or []
+        return json.loads(result.stdout)
 
 
 def make_certificate(directory: Path) -> None:

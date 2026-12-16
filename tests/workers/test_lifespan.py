@@ -7,8 +7,8 @@ from aiokafka import AIOKafkaProducer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.auth import main as auth
-from src.auth.infrastructure.messaging.kafka.publisher import NotificationPublisher
 from src.infrastructure.messaging.kafka import producer as kafka_producer
+from src.infrastructure.messaging.kafka.publisher import NotificationPublisher
 from src.notification import main as notification
 from src.notification.infrastructure.messaging.kafka.consumer import NotificationConsumer
 

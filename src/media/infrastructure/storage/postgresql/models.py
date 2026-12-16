@@ -1,10 +1,11 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import String, Integer, DateTime, func
+
+from sqlalchemy import DateTime, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from src.media.infrastructure.storage.postgresql.mixins import MediaMixin
 from src.infrastructure.storage.postgresql.models import Base
+from src.media.infrastructure.storage.postgresql.mixins import MediaMixin
 
 
 class MediaFile(MediaMixin, Base):

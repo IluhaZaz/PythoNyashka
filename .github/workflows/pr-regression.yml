@@ -1,0 +1,32 @@
+name: PR checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Autotests
+    uses: ./.github/workflows/autotests.yml
+
+  results:
+    needs: tests
+    if: ${{ !cancelled() }}
+    name: ${{ needs.tests.outputs.totals || 'Regression report unavailable' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Publish regression results
+        env:
+          TOTALS: ${{ needs.tests.outputs.totals }}
+          REPORT: ${{ needs.tests.outputs.report }}
+          RESULT: ${{ needs.tests.result }}
+        run: |
+          echo "### ${TOTALS:-Regression report unavailable}" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$REPORT" ]]; then
+            echo "[Download test reports]($REPORT)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          test "$RESULT" = success
+          test -n "$TOTALS"

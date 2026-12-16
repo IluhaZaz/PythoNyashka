@@ -14,27 +14,31 @@ from src.bff.domain.schemas import (
     ChatsResponse,
     ErrorResponse,
     LoginRequest,
-    MatchGet,
     MatchesGetResponse,
+    MatchGet,
     MatchSwipe,
     MessageCreate,
     NotificationsGetResponse,
+    PasswordForgotRequest,
+    PasswordResetConfirmRequest,
     ProfileCreate,
     ProfileCreatedResponse,
     ProfileGetResponse,
-    PublicProfileGetResponse,
     ProfileUpdate,
+    PublicProfileGetResponse,
     RefreshTokenRequest,
 )
 from src.bff.usecase import (
     ChangePassword,
     Chats,
     CreateProfile,
+    ForgotPassword,
     GetMedia,
     GetNotifications,
     GetProfile,
     InvalidCredentialsError,
     InvalidOldPasswordError,
+    InvalidResetCodeError,
     Login,
     Logout,
     Matches,
@@ -44,6 +48,7 @@ from src.bff.usecase import (
     ProfileNotFoundError,
     ReadNotification,
     Refresh,
+    ResetPassword,
     UpdateProfile,
 )
 
@@ -252,6 +257,44 @@ async def change_password(
             content=ErrorResponse(error=exc.error).model_dump(),
         )
 
+    return Response(status_code=204)
+
+
+@router.post(
+    "/auth/password/forgot",
+    status_code=204,
+    operation_id="forgotPassword",
+    response_class=Response,
+    responses={503: {"model": ErrorResponse}},
+    tags=["Auth"],
+)
+async def forgot_password(
+    req: PasswordForgotRequest,
+    usecase: Annotated[ForgotPassword, Depends(dependencies.forgot_password_uc)],
+) -> Response:
+    await usecase.execute(req)
+    return Response(status_code=204)
+
+
+@router.post(
+    "/auth/password/reset/confirm",
+    status_code=204,
+    operation_id="resetPasswordConfirm",
+    response_class=Response,
+    responses={400: {"model": ErrorResponse}},
+    tags=["Auth"],
+)
+async def reset_password(
+    req: PasswordResetConfirmRequest,
+    usecase: Annotated[ResetPassword, Depends(dependencies.reset_password_uc)],
+) -> Response:
+    try:
+        await usecase.execute(req)
+    except InvalidResetCodeError as exc:
+        return JSONResponse(
+            status_code=400,
+            content=ErrorResponse(error=exc.error).model_dump(),
+        )
     return Response(status_code=204)
 
 

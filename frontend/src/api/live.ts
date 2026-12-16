@@ -131,6 +131,22 @@ export const liveApi: NyashkaApi = {
     tokenStore.clear()
   },
 
+  requestPasswordReset(email) {
+    return request<void>('/auth/password/forgot', {
+      method: 'POST',
+      json: { email },
+      auth: false,
+    })
+  },
+
+  confirmPasswordReset(email, code, newPassword) {
+    return request<void>('/auth/password/reset/confirm', {
+      method: 'POST',
+      json: { email, code, new_password: newPassword },
+      auth: false,
+    })
+  },
+
   async getProfile() {
     const data = await request<{ profile: Profile }>('/profiles')
     return data.profile

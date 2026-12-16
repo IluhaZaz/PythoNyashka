@@ -1,10 +1,9 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import select, update
-from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.auth.infrastructure.storage.postgresql.models import User, Session
+from src.auth.infrastructure.storage.postgresql.models import PasswordResetCode, Session, User
 
 
 class AuthRepository:
@@ -138,5 +137,75 @@ class AuthRepository:
         if result.scalar_one_or_none() is None:
             return False
 
+        await self.session.commit()
+        return True
+
+
+    async def create_password_reset_code(
+        self, user_id: str, code_hash: str, expires_at: datetime,
+    ) -> None:
+        await self.session.execute(
+            update(PasswordResetCode)
+            .where(
+                PasswordResetCode.user_id == user_id,
+                PasswordResetCode.used.is_(False),
+            )
+            .values(used=True)
+        )
+        self.session.add(PasswordResetCode(
+            user_id=user_id, code_hash=code_hash, expires_at=expires_at,
+        ))
+        await self.session.commit()
+
+    async def get_active_reset_code(
+        self, user_id: str,
+    ) -> PasswordResetCode | None:
+        query = (
+            select(PasswordResetCode)
+            .where(
+                PasswordResetCode.user_id == user_id,
+                PasswordResetCode.used.is_(False),
+                PasswordResetCode.expires_at > datetime.now(timezone.utc),
+            )
+            .order_by(PasswordResetCode.created_at.desc())
+            .limit(1)
+        )
+        result = await self.session.execute(query)
+        return result.scalar_one_or_none()
+
+    async def record_reset_attempt(self, code_id: str) -> None:
+        await self.session.execute(
+            update(PasswordResetCode)
+            .where(PasswordResetCode.id == code_id)
+            .values(attempts=PasswordResetCode.attempts + 1)
+        )
+        await self.session.commit()
+
+    async def consume_code_and_reset_password(
+        self, code_id: str, user_id: str, new_password_hash: str,
+    ) -> bool:
+        consumed = await self.session.execute(
+            update(PasswordResetCode)
+            .where(
+                PasswordResetCode.id == code_id,
+                PasswordResetCode.used.is_(False),
+            )
+            .values(used=True)
+            .returning(PasswordResetCode.id)
+        )
+        if consumed.scalar_one_or_none() is None:
+            return False
+
+        await self.session.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(password_hash=new_password_hash)
+            .returning(User.id)
+        )
+        await self.session.execute(
+            update(Session)
+            .where(Session.user_id == user_id)
+            .values(is_revoked=True)
+        )
         await self.session.commit()
         return True

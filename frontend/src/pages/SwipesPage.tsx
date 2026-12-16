@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError } from '@/api'
-import { DEFAULT_FILTERS, type FeedFilters, type PublicProfile } from '@/api/types'
-import { useFeed, useMatchHistory, useSwipe, useUndoSwipe } from '@/api/hooks'
+import { DEFAULT_FILTERS, type FeedFilters, type FeedPage, type PublicProfile } from '@/api/types'
+import { useFeed, useMatchHistory, useSwipe } from '@/api/hooks'
 import { cn } from '@/lib/cn'
 import { plural } from '@/lib/format'
 import { readJson, writeJson } from '@/lib/storage'
@@ -28,7 +28,6 @@ export function SwipesPage() {
   const { push } = useToast()
   const navigate = useNavigate()
   const swipe = useSwipe()
-  const undo = useUndoSwipe()
   const { data: matches } = useMatchHistory()
 
   const [filters, setFilters] = useState<FeedFilters>(() => readJson('feed-filters', DEFAULT_FILTERS))
@@ -43,6 +42,14 @@ export function SwipesPage() {
 
   const feed = useFeed(filters)
   const myTags = profile?.tags ?? []
+  const [advancing, setAdvancing] = useState(false)
+  const feedAtSwipe = useRef<FeedPage | null>(null)
+
+  useEffect(() => {
+    if (advancing && (feed.data !== feedAtSwipe.current || feed.error != null)) {
+      setAdvancing(false)
+    }
+  }, [advancing, feed.data, feed.error])
 
   useEffect(() => writeJson('feed-filters', filters), [filters])
   useEffect(
@@ -62,6 +69,8 @@ export function SwipesPage() {
     (decision: 'like' | 'dislike') => {
       if (!top || busy.current) return
       busy.current = true
+      feedAtSwipe.current = feed.data ?? null
+      setAdvancing(true)
       const person = top
       setFlying(decision)
       timer.current = window.setTimeout(() => {
@@ -85,6 +94,7 @@ export function SwipesPage() {
           .catch((error: unknown) => {
             setDismissed((list) => list.filter((id) => id !== person.id))
             setHistory((list) => list.slice(0, -1))
+            setAdvancing(false)
             push({
               tone: 'coral',
               emoji: '🙈',
@@ -97,26 +107,10 @@ export function SwipesPage() {
           })
       }, 260)
     },
-    [top, swipe, push],
+    [top, swipe, push, feed.data],
   )
 
-  const undoLast = useCallback(() => {
-    const last = history.at(-1)
-    if (!last || busy.current) return
-    busy.current = true
-    undo
-      .mutateAsync(last.id)
-      .then(() => {
-        setHistory((list) => list.slice(0, -1))
-        setDismissed((list) => list.filter((id) => id !== last.id))
-        push({ tone: 'sky', emoji: '↩️', title: 'Свайп отменён', text: `${last.name} снова в ленте.` })
-      })
-      .catch(() => push({ tone: 'coral', title: 'Не получилось отменить' }))
-      .finally(() => {
-        busy.current = false
-      })
-  }, [history, undo, push])
-
+  
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
@@ -128,14 +122,11 @@ export function SwipesPage() {
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault()
         decide('dislike')
-      } else if (event.key.toLowerCase() === 'z' || event.key === 'Backspace') {
-        event.preventDefault()
-        undoLast()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [decide, undoLast, matched, opened, filtersOpen])
+  }, [decide, matched, opened, filtersOpen])
 
   const resetFilters = () => {
     setFilters(DEFAULT_FILTERS)
@@ -209,23 +200,18 @@ export function SwipesPage() {
               />
             )}
 
-            {!feed.isLoading && !feed.error && visible.length === 0 && (
+            {!feed.isLoading && !advancing && !feed.error && visible.length === 0 && (
               <EmptyState
                 className="absolute inset-0 justify-center"
                 emoji="🌵"
                 title="Анкеты закончились"
-                text="Ты просмотрел всё, что подходит под фильтры. Ослабь условия или верни последние свайпы."
+                text="Ты просмотрел всех, кто подходит под фильтры. Ослабь условия — покажем ещё."
                 action={
                   <>
                     <Button variant="sun" icon="refresh" onClick={resetFilters}>
                       Сбросить фильтры
                     </Button>
-                    {history.length > 0 && (
-                      <Button variant="ghost" icon="undo" onClick={undoLast}>
-                        Вернуть последнюю
-                      </Button>
-                    )}
-                  </>
+                                      </>
                 }
               />
             )}
@@ -257,16 +243,7 @@ export function SwipesPage() {
             >
               <Icon name="close" size={24} />
             </button>
-            <button
-              type="button"
-              aria-label="Отменить последний свайп"
-              disabled={history.length === 0}
-              onClick={undoLast}
-              className="grid h-11 w-11 place-items-center rounded-full border border-line bg-surface text-sky-deep shadow-[var(--shadow-soft)] transition hover:-translate-y-0.5 hover:border-sky disabled:opacity-40 disabled:hover:translate-y-0"
-            >
-              <Icon name="undo" size={19} />
-            </button>
-            <button
+                        <button
               type="button"
               aria-label="Открыть анкету"
               disabled={!top}
@@ -289,8 +266,7 @@ export function SwipesPage() {
           <p className="mt-4 hidden items-center gap-2 font-mono text-[11.5px] text-dim sm:flex">
             <kbd className="rounded-md border border-line bg-surface px-1.5 py-0.5">←</kbd> мимо
             <kbd className="ml-2 rounded-md border border-line bg-surface px-1.5 py-0.5">→</kbd> няшка
-            <kbd className="ml-2 rounded-md border border-line bg-surface px-1.5 py-0.5">Z</kbd> отменить
-            <span className="ml-2">или тяни карточку мышью</span>
+                        <span className="ml-2">или тяни карточку мышью</span>
           </p>
         </section>
 

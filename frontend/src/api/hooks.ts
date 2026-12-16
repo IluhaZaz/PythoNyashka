@@ -156,6 +156,7 @@ export function useSwipe() {
     mutationFn: ({ profileId, decision }: { profileId: string; decision: SwipeDecision }) =>
       api.swipe(profileId, decision),
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['feed'] })
       void queryClient.invalidateQueries({ queryKey: ['matches'] })
       void queryClient.invalidateQueries({ queryKey: keys.chats })
       void queryClient.invalidateQueries({ queryKey: keys.notifications })

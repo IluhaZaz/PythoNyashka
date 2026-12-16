@@ -1,16 +1,9 @@
 from dataclasses import dataclass
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from src.match.domain.schemas import (
-    MatchGet,
-    MatchHistoryItem,
-    MatchSwipe,
-    SwipeDecision,
-    match_status,
-)
 from src.match.domain.schemas import (
     MatchGet,
     MatchHistoryItem,
@@ -44,6 +37,26 @@ class ProfileSnapshot:
     email: str
 
 
+@dataclass(frozen=True, kw_only=True)
+class CandidateFilters:
+    age_min: int | None
+    age_max: int | None
+    tags: list[str] | None
+    gender: str | None
+
+    def conditions(self) -> list[ColumnElement[bool]]:
+        conditions: list[ColumnElement[bool]] = []
+        if self.age_min is not None:
+            conditions.append(Profile.age >= self.age_min)
+        if self.age_max is not None:
+            conditions.append(Profile.age <= self.age_max)
+        if self.gender is not None:
+            conditions.append(Profile.gender == self.gender)
+        if self.tags:
+            conditions.append(Profile.tags.contains(self.tags))
+        return conditions
+
+
 class MatchRepository:
     def __init__(self, session: AsyncSession):
         self.session: AsyncSession = session
@@ -52,13 +65,16 @@ class MatchRepository:
         query = select(Profile.id).where(Profile.id == profile_id).with_for_update()
         return await self.session.scalar(query) is not None
 
-    async def get_pending_match(self, profile_id: str) -> MatchGet | None:
+    async def get_pending_match(
+        self, profile_id: str, filters: CandidateFilters,
+    ) -> MatchGet | None:
         query = (
             select(Match)
             .join(Profile, Profile.id == Match.target_profile_id)
             .where(
                 Match.initiator_profile_id == profile_id,
                 Match.decision == SwipeDecision.pending.value,
+                *filters.conditions(),
             )
             .order_by(Match.created_at, Match.id)
             .limit(1)
@@ -68,38 +84,20 @@ class MatchRepository:
             return None
         return self._to_response(match, other_decision=None)
 
-    async def find_candidate(
-        self,
-        profile_id: str,
-        *,
-        age_min: int | None = None,
-        age_max: int | None = None,
-        tags: list[str] | None = None,
-        gender: str | None = None,
-    ) -> str | None:
+    async def find_candidate(self, profile_id: str, filters: CandidateFilters) -> str | None:
         me = await self.session.get(Profile, profile_id)
         if me is None:
             return None
 
         seen = select(Match.target_profile_id).where(Match.initiator_profile_id == profile_id)
-        conditions = [
+        query = select(Profile.id, Profile.age, Profile.tags).where(
             Profile.id != profile_id,
             Profile.id.not_in(seen),
-        ]
-        if age_min is not None:
-            conditions.append(Profile.age >= age_min)
-        if age_max is not None:
-            conditions.append(Profile.age <= age_max)
-        if gender is not None:
-            conditions.append(Profile.gender == gender)
-        if tags:
-            conditions.append(Profile.tags.contains(tags))
-
-        rows = (
-            await self.session.execute(
-                select(Profile.id, Profile.age, Profile.tags).where(*conditions)
-            )
-        ).all()
+            *filters.conditions(),
+        )
+        rows = (await self.session.execute(query)).all()
+        if not rows:
+            return None
 
         incoming_likers = set(
             (
@@ -111,9 +109,6 @@ class MatchRepository:
                 )
             ).scalars()
         )
-
-        if not rows:
-            return None
 
         best = min(
             rows,

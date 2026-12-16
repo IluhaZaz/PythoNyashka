@@ -9,6 +9,7 @@ from src.infrastructure.messaging.kafka.publisher import NotificationPublisher
 from src.match import dependencies
 from src.match.infrastructure.storage.postgresql.models import Match
 from src.match.main import app
+from src.profile.infrastructure.storage.postgresql.models import Profile
 from tests.helpers import (
     MATCH_ID,
     MISSING_ID,
@@ -85,6 +86,55 @@ async def test_get_match_prioritizes_incoming_like_and_keeps_card_until_swipe(
     exhausted = await client.get("/matches", params=params)
     assert exhausted.status_code == 404
     assert exhausted.json() == {"error": "No matches available"}
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {"gender": "male"},
+        {"age_min": 29},
+        {"age_max": 27},
+        {"tags": ["python", "rust"]},
+    ],
+)
+async def test_filters_can_hide_a_pending_card_without_swiping(client, pending_match, filters):
+    actor, _ = pending_match  # 28, female, python + sql
+    params = {"profile_id": actor}
+    hidden = await client.get("/matches", params={**params, **filters})
+    assert hidden.status_code == 404, hidden.text
+
+    history = await client.get("/matches/history", params=params)
+    assert history.json() == {"matches": []}
+    restored = await client.get("/matches", params=params)
+    assert restored.json()["id"] == MATCH_ID
+
+
+async def test_switching_filters_reuses_only_matching_pending_cards(
+    client, pending_match, seed_profile, db_sessions,
+):
+    actor, first = pending_match
+    second = await seed_profile()
+    async with db_sessions() as session:
+        candidate = await session.get(Profile, second)
+        candidate.gender = "male"
+        candidate.age = 32
+        candidate.tags = ["python", "rust", "sql"]
+        await session.commit()
+
+    params = {"profile_id": actor}
+    filters = {**params, "gender": "male", "age_min": 32, "age_max": 32, "tags": ["python", "rust"]}
+    switched = await client.get("/matches", params=filters)
+    assert switched.status_code == 200, switched.text
+    assert switched.json()["targetProfileId"] == second
+    repeated = await client.get("/matches", params=filters)
+    assert repeated.json() == switched.json()
+
+    restored = await client.get("/matches", params={**params, "gender": "female"})
+    assert restored.json()["targetProfileId"] == first
+    assert restored.json()["id"] == MATCH_ID
+    assert_no_content(await client.post(f"/matches/{MATCH_ID}/dislike", params=params))
+    assert (await client.get("/matches", params={**params, "gender": "female"})).status_code == 404
+    assert (await client.get("/matches", params=params)).json() == switched.json()
 
 
 async def test_get_match_rejects_unknown_profile(client):

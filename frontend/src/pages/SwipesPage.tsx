@@ -23,6 +23,19 @@ interface LastAction {
   decision: 'like' | 'dislike'
 }
 
+function loadFeedFilters(): FeedFilters {
+  // Older versions saved the feed filters without a gender preference.
+  const saved = readJson<Partial<FeedFilters> | null>('feed-filters', null)
+  if (!saved) return DEFAULT_FILTERS
+
+  return {
+    ageMin: saved.ageMin ?? DEFAULT_FILTERS.ageMin,
+    ageMax: saved.ageMax ?? DEFAULT_FILTERS.ageMax,
+    tags: Array.isArray(saved.tags) ? saved.tags : DEFAULT_FILTERS.tags,
+    gender: saved.gender === 'male' || saved.gender === 'female' ? saved.gender : DEFAULT_FILTERS.gender,
+  }
+}
+
 export function SwipesPage() {
   const { profile } = useAuth()
   const { push } = useToast()
@@ -30,7 +43,7 @@ export function SwipesPage() {
   const swipe = useSwipe()
   const { data: matches } = useMatchHistory()
 
-  const [filters, setFilters] = useState<FeedFilters>(() => readJson('feed-filters', DEFAULT_FILTERS))
+  const [filters, setFilters] = useState(loadFeedFilters)
   const [draft, setDraft] = useState<FeedFilters>(filters)
   const [dismissed, setDismissed] = useState<string[]>([])
   const [history, setHistory] = useState<LastAction[]>([])
@@ -111,7 +124,6 @@ export function SwipesPage() {
     [top, swipe, push, feed.data],
   )
 
-  
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null

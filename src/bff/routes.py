@@ -73,7 +73,7 @@ async def get_match(
     usecase: Annotated[Matches, Depends(dependencies.matches_uc)],
     age_min: int | None = Query(None, ge=18),
     age_max: int | None = Query(None),
-    tags: list[str] | None = Query(None),
+    tags: Annotated[list[str] | None, Query()] = None,
     gender: Literal["male", "female"] | None = Query(None),
 ) -> MatchGet:
     return await usecase.get_next(

@@ -138,7 +138,6 @@ export function useFeed(filters: FeedFilters) {
   return useQuery({
     queryKey: keys.feed(filters),
     queryFn: () => api.feed(filters),
-    placeholderData: (previous) => previous,
   })
 }
 

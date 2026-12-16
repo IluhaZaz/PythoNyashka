@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse, Response
@@ -21,7 +21,7 @@ async def get_match(
     profile_id: str = Query(..., description="Acting profile ID set by the BFF"),
     age_min: int | None = Query(None, ge=18),
     age_max: int | None = Query(None),
-    tags: list[str] | None = Query(None),
+    tags: Annotated[list[str] | None, Query()] = None,
     gender: Literal["male", "female"] | None = Query(None),
     usecase: GetNextMatch = Depends(dependencies.get_next_match_uc),
 ) -> MatchGet | JSONResponse:

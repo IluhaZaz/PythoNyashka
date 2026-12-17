@@ -17,8 +17,6 @@ def production_compose():
         [
             "docker",
             "compose",
-            "--env-file",
-            ".docker/.env.prod",
             "-f",
             ".docker/docker-compose-prod.yaml",
             "config",
@@ -36,15 +34,19 @@ def production_compose():
     return json.loads(result.stdout)
 
 
-def test_only_bff_publishes_host_ports(production_compose):
+def test_only_public_services_publish_host_ports(production_compose):
     services = production_compose["services"]
-    assert {name for name, service in services.items() if service.get("ports")} == {"bff"}
+    assert {name for name, service in services.items() if service.get("ports")} == {"bff", "frontend"}
     assert all(service.get("network_mode") != "host" for service in services.values())
 
 
-def test_internal_services_use_only_the_internal_network(production_compose):
+def test_services_use_their_expected_networks(production_compose):
     networks = production_compose["networks"]
     assert networks["backend"]["internal"] is True
+    expected_networks = {
+        "bff": {"backend", "public"},
+        "frontend": {"public"},
+        "notification": {"backend", "egress"},
+    }
     for name, service in production_compose["services"].items():
-        if name != "bff":
-            assert set(service["networks"]) == {"backend"}, name
+        assert set(service["networks"]) == expected_networks.get(name, {"backend"}), name

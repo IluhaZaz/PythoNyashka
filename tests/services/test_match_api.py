@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta
 from unittest.mock import create_autospec
 from uuid import UUID
@@ -22,8 +23,13 @@ pytestmark = pytest.mark.anyio
 
 
 @pytest.fixture
-async def client(service_client, monkeypatch):
-    publisher = NotificationPublisher(create_autospec(AIOKafkaProducer, instance=True), source="match")
+def producer():
+    return create_autospec(AIOKafkaProducer, instance=True)
+
+
+@pytest.fixture
+async def client(service_client, monkeypatch, producer):
+    publisher = NotificationPublisher(producer, source="match")
     monkeypatch.setattr(app.state, "notification_publisher", publisher, raising=False)
     async with service_client(app, dependencies) as http:
         yield http
@@ -263,6 +269,51 @@ async def test_history_shows_incoming_like_until_recipient_answers(
     (original,) = response.json()["matches"]
     assert original["id"] == MATCH_ID
     assert (original["mySwipe"], original["status"]) == ("like", status)
+
+
+@pytest.mark.parametrize("reply_from", ["incoming", "incoming_with_pending_card", "feed"])
+async def test_reciprocal_like_notifies_both_profiles_once(
+    client, pending_match, producer, reply_from,
+):
+    sender, recipient = pending_match
+    assert_no_content(await client.post(f"/matches/{MATCH_ID}/like", params={"profile_id": sender}))
+    producer.send_and_wait.assert_awaited_once()
+    first = json.loads(producer.send_and_wait.await_args.kwargs["value"])
+    assert first["profile_id"] == recipient and first["in_app"] and first["email"] is None
+    producer.send_and_wait.reset_mock()
+
+    params = {"profile_id": recipient}
+    reply_id = MATCH_ID
+    if reply_from != "incoming":
+        card = await client.get("/matches", params=params)
+        assert card.status_code == 200
+        if reply_from == "feed":
+            reply_id = card.json()["id"]
+
+    assert_no_content(await client.post(f"/matches/{reply_id}/like", params=params))
+    calls = producer.send_and_wait.await_args_list
+    assert len(calls) == 2
+    events = [json.loads(call.kwargs["value"]) for call in calls]
+    assert {event["profile_id"] for event in events} == {sender, recipient}
+    for event in events:
+        assert event["in_app"] is True
+        assert event["email"] == f"{event['profile_id']}@example.com"
+        assert event["subject"] == "У вас мэтч в PythoNyashka"
+
+    producer.send_and_wait.reset_mock()
+    assert_no_content(await client.post(f"/matches/{reply_id}/like", params=params))
+    producer.send_and_wait.assert_not_awaited()
+
+
+async def test_rejecting_incoming_like_does_not_notify(client, pending_match, producer):
+    sender, recipient = pending_match
+    assert_no_content(await client.post(f"/matches/{MATCH_ID}/like", params={"profile_id": sender}))
+    producer.send_and_wait.reset_mock()
+
+    assert_no_content(await client.post(
+        f"/matches/{MATCH_ID}/dislike", params={"profile_id": recipient},
+    ))
+    producer.send_and_wait.assert_not_awaited()
 
 
 async def test_history_orders_by_creation_and_paginates(client, pair, seed_profile, db_sessions):

@@ -10,6 +10,8 @@ jobs:
   tests:
     name: Autotests
     uses: ./.github/workflows/autotests.yml
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   results:
     needs: tests

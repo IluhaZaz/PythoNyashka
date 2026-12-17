@@ -86,8 +86,6 @@ services:
   kafka-ui:
     image: kafbat/kafka-ui:v1.5.0
     restart: unless-stopped
-    ports:
-      - "8080:8080"
     env_file:
       - .env
     depends_on:
@@ -96,7 +94,6 @@ services:
       kafka-init:
         condition: service_completed_successfully
     networks:
-      - public
       - backend
 
   auth:

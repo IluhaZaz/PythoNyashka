@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   workflow_call:
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: false
     outputs:
       totals:
         value: ${{ jobs.autotests.outputs.totals }}
@@ -28,6 +31,31 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: Prepare Docker images
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [[ -n "$DOCKERHUB_USERNAME" && -n "$DOCKERHUB_TOKEN" ]]; then
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          fi
+
+          pull_images() {
+            local image
+            for image in postgres:16 python:3.11-slim apache/kafka:4.4.0 pgsty/silo:latest axllent/mailpit:v1.27.8; do
+              docker pull "$image" || return 1
+            done
+          }
+
+          if ! pull_images; then
+            echo "::warning::Image pull failed. Retrying with a fresh Docker client configuration."
+            export DOCKER_CONFIG
+            DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/regression-docker.XXXXXX")
+            pull_images
+            printf 'DOCKER_CONFIG=%s\n' "$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v7

@@ -144,25 +144,20 @@ class MatchRepository:
         if match is None:
             return None
 
-        matched = False
-        changed = False
-        peer_id: str | None
-
-        if match.initiator_profile_id == profile_id:
-            peer_id = match.target_profile_id
-            changed = (
-                decision == SwipeDecision.like
-                and match.decision == SwipeDecision.pending.value
-            )
-            match.decision = decision.value
-            if changed:
-                matched = await self._has_reciprocal_like(peer_id, profile_id)
-        elif match.target_profile_id == profile_id and match.decision == SwipeDecision.like:
-            if not await self._answer_incoming(profile_id, match.initiator_profile_id, decision):
+        incoming = match.initiator_profile_id != profile_id
+        if incoming:
+            if match.target_profile_id != profile_id or match.decision != SwipeDecision.like:
                 return None
-            peer_id = match.initiator_profile_id
-        else:
-            return None
+            match = await self._get_or_create_answer(profile_id, match.initiator_profile_id)
+            if match.decision not in (SwipeDecision.pending, decision):
+                return None
+
+        peer_id = match.target_profile_id
+        changed = decision == SwipeDecision.like and match.decision == SwipeDecision.pending
+        match.decision = decision.value
+        matched = changed and (
+            incoming or await self._has_reciprocal_like(peer_id, profile_id)
+        )
 
         await self.session.commit()
         return SwipeOutcome(peer_id=peer_id, matched=matched, changed=changed)
@@ -193,9 +188,7 @@ class MatchRepository:
             for profile in result.scalars()
         }
 
-    async def _answer_incoming(
-        self, profile_id: str, sender_id: str, decision: SwipeDecision,
-    ) -> bool:
+    async def _get_or_create_answer(self, profile_id: str, sender_id: str) -> Match:
         query = (
             select(Match)
             .where(
@@ -211,17 +204,13 @@ class MatchRepository:
         )
         answer = await self.session.scalar(query)
         if answer is None:
-            self.session.add(Match(
+            answer = Match(
                 initiator_profile_id=profile_id,
                 target_profile_id=sender_id,
-                decision=decision.value,
-            ))
-        elif answer.decision == SwipeDecision.pending:
-            answer.decision = decision.value
-        else:
-            return bool(answer.decision == decision)
-
-        return True
+                decision=SwipeDecision.pending.value,
+            )
+            self.session.add(answer)
+        return answer
 
     async def get_history(
         self, profile_id: str, offset: int = 0, limit: int = 10,
